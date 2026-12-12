@@ -27,11 +27,12 @@
 
 Download your version from [Releases](https://github.com/balki97/FeedForge/releases/latest):
 
-- **Windows:** Run the portable EXE.
+- **Windows:** Use the Setup EXE for an installed copy that opens directly, or run the portable EXE.
 - **macOS (Apple Silicon):** Open the DMG and drag FeedForge into Applications.
 - **Linux:** Make the AppImage executable, then open it.
 
 Choose your source files or paste a Songsterr link, select an output folder, and convert.
+When reviewing multiple songs in **From Songsterr**, press **Shift + [** for the previous song or **Shift + ]** for the next.
 You can also open existing FeedPaks in **Library & editor**.
 
 ## Experimental FeedTone conversion

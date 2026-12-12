@@ -110,7 +110,7 @@ function songEditor(result, selectedParts = [result.selected_part_id]) {
   };
 }
 
-export default function SongsterrWorkspace({ outputDir: sharedOutputDir, setOutputDir, onCreated, requestConversion, skipExisting = false }) {
+export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir, setOutputDir, onCreated, requestConversion, skipExisting = false }) {
   const [defaultOutput, setDefaultOutput] = useState("");
   const outputDir = sharedOutputDir || defaultOutput;
   const [url, setUrl] = useState("");
@@ -188,6 +188,29 @@ export default function SongsterrWorkspace({ outputDir: sharedOutputDir, setOutp
     loadEditor(batch[index]);
     setActiveIndex(index);
   }
+
+  const batchStrip = useRef(null);
+  useEffect(() => {
+    if (!active || busy || !song || batch.length < 2) return;
+    function switchSong(event) {
+      if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
+          event.defaultPrevented || event.repeat || event.isComposing ||
+          event.target?.isContentEditable || event.target?.closest?.("input, textarea, select") ||
+          document.querySelector("dialog[open]")) return;
+      const previous = event.key === "{" || event.key === "[";
+      const next = event.key === "}" || event.key === "]";
+      if (!previous && !next) return;
+      event.preventDefault();
+      const index = (activeIndex + (previous ? -1 : 1) + batch.length) % batch.length;
+      selectSong(index);
+      const strip = batchStrip.current;
+      const button = strip.children[index];
+      if (strip.contains(document.activeElement)) button.focus({ preventScroll: true });
+      button.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
+    }
+    window.addEventListener("keydown", switchSong);
+    return () => window.removeEventListener("keydown", switchSong);
+  });
 
   async function analyze() {
     const urls = [...new Set(url.split(/\s+/).map((value) => value.trim()).filter(Boolean))];
@@ -440,7 +463,19 @@ export default function SongsterrWorkspace({ outputDir: sharedOutputDir, setOutp
     {notice && <div role={notice.type === 'error' ? 'alert' : 'status'} className={`workflow-notice ${notice.type}`}>{notice.type === 'error' ? <XCircle size={17}/> : <InfoIcon/>}<span>{notice.text}</span></div>}
     {busy && <div role="status" className="job-stage"><LoaderCircle size={16} className="spin"/><span>{progress?.stage || 'Working…'}{progress?.total > 1 ? ` · Song ${progress.index} of ${progress.total}` : ''}</span>{['prepare', 'create'].includes(busy) && batch.length > 1 && <button disabled={stopping} onClick={() => guarded(async () => {stopRequestedRef.current = true; setStopping(true); await api.cancel();})}>{stopping ? 'Stopping after current song' : 'Stop after current song'}</button>}</div>}
     {!song ? <div className="workflow-empty"><Music2 size={30}/><p>Paste a Songsterr link to begin.</p></div> : <>
-      {batch.length > 1 && <div className="song-batch" aria-label="Songs in this batch">{batch.map((entry,index) => <button key={entry.song.song_id || index} className={index === activeIndex ? 'active' : ''} disabled={Boolean(busy)} onClick={() => selectSong(index)}><span>{index + 1}</span><strong>{entry.form.title}</strong><small>{entry.form.artist}</small></button>)}</div>}
+      {batch.length > 1 && <>
+        <div className="batch-heading">
+          <strong>Song {activeIndex + 1} of {batch.length}</strong>
+          <span><kbd>Shift [</kbd> Previous <kbd>Shift ]</kbd> Next</span>
+        </div>
+        <div ref={batchStrip} className="song-batch" role="group" aria-label="Songs in this batch">
+          {batch.map((entry, index) => <button key={entry.song.song_id || index}
+            aria-pressed={index === activeIndex} disabled={Boolean(busy)} onClick={() => selectSong(index)}>
+            <span>{index + 1}</span><strong>{index === activeIndex ? form.title : entry.form.title}</strong>
+            <small>{index === activeIndex ? form.artist : entry.form.artist}</small>
+          </button>)}
+        </div>
+      </>}
       <fieldset className="song-editor" disabled={Boolean(busy)}>
         <section className="editor-section release-editor"><h2>Release & credits</h2><div className="release-fields"><div className="artwork-editor"><div className="artwork-preview">{coverPreview ? <img src={coverPreview} alt="Album artwork"/> : <ImageIcon size={32}/>}</div><div className="compact-actions"><button title="Replace artwork" aria-label="Replace artwork" onClick={() => guarded(replaceCover)}><Upload size={15}/></button><button title="Restore release artwork" aria-label="Restore release artwork" disabled={!fetchedCover?.url} onClick={() => setCover(fetchedCover)}><RefreshCw size={15}/></button><button title="Remove artwork" aria-label="Remove artwork" onClick={() => setCover({url:'',path:'',preview:'',source:'No cover'})}><Trash2 size={15}/></button></div><small>{cover.source}</small></div><div className="form-grid">{[['title','Song title'],['artist','Artist'],['album','Album'],['year','Year'],['author','Charter / author']].map(([key,label]) => <label key={key}>{label}<input value={form[key]} onChange={event => setForm({...form,[key]:event.target.value})}/></label>)}</div></div></section>
         <section className="editor-section"><div className="section-heading"><h2>Arrangements</h2><span>{selectedTracks.length} selected</span></div><div className="table-scroll"><table className="arrangement-table"><thead><tr><th>Include / source part</th><th>In-game name</th><th>Role</th></tr></thead><tbody>{tracks.map(track => <tr key={track.partId}><td><label className="check-row"><input type="checkbox" checked={Boolean(track.selected)} disabled={!track.supported} onChange={event => updateTrack(track.partId,{selected:event.target.checked})}/><span>{track.title || track.instrument}<small>{track.isDrums ? 'Drums' : track.isBassGuitar ? 'Bass' : track.isGuitar ? 'Guitar' : 'This instrument is not supported'}</small></span></label></td><td>{track.supported && <input aria-label={`Name for ${track.title || track.partId}`} value={track.name} disabled={!track.selected} onChange={event => updateTrack(track.partId,{name:event.target.value})}/>}</td><td>{track.supported && <select aria-label={`Role for ${track.title || track.partId}`} value={track.role} disabled={!track.selected} onChange={event => updateTrack(track.partId,{role:event.target.value})}>{roleOptions(track).map(role => <option key={role}>{role}</option>)}</select>}</td></tr>)}</tbody></table></div></section>

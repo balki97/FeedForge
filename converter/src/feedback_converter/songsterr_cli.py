@@ -214,7 +214,10 @@ def create(payload):
                 raise ValueError("Unsupported arrangement role")
             arrangement["name"] = names.get(part_id) or arrangement.get("name")
         progress("Preparing artwork", title=payload.get("title"))
-        cover = prepare_cover(payload.get("cover_path") or payload.get("cover_url"), work)
+        cover_source = payload.get("cover_path") or payload.get("cover_url")
+        cover = prepare_cover(cover_source, work)
+        if cover_source and not cover:
+            raise ValueError("Selected artwork could not be loaded. Replace or remove it before creating the FeedPak.")
         author = str(payload.get("author") or "").strip()
         progress("Building and validating FeedPak", title=payload.get("title"))
         output = write_feedpak(
@@ -228,8 +231,7 @@ def create(payload):
             lyrics_source="authored", source_urls=[payload["url"]],
             offset=offset,
         )
-        warnings = (["Selected artwork could not be loaded; package has no cover."]
-                    if (payload.get("cover_path") or payload.get("cover_url")) and not cover else [])
+        warnings = []
         if payload.get("separateStems"):
             progress("Separating audio stems", title=payload.get("title"))
             result = update_feedpak(

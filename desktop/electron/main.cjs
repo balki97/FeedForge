@@ -85,7 +85,8 @@ function createWindow() {
     height: 930,
     minWidth: 1180,
     minHeight: 760,
-    backgroundColor: "#090f18",
+    backgroundColor: "#141515",
+    icon: path.join(__dirname, "../assets/feedforge.png"),
     title: `FeedForge ${app.getVersion()}`,
     show: false,
     webPreferences: {
