@@ -1837,23 +1837,39 @@ def _tone_info_for_arrangement(source_path: str, metadata: dict[str, Any]) -> di
     source = source_path.lower()
     source_stem = Path(source_path.replace("\\", "/")).stem.lower()
     arrangement_id = _arrangement_id(source_path, metadata)
-    for entry in metadata.get("arrangement_tones", []):
-        keys = entry.get("match_keys") or []
-        if any(_tone_match_key_matches_source(str(key), source, source_stem, arrangement_id) for key in keys):
-            return entry
-    for entry in metadata.get("arrangement_tones", []):
-        keys = entry.get("match_keys") or []
-        if arrangement_id and any(_tone_match_key_matches_arrangement_id(str(key), arrangement_id) for key in keys):
-            return entry
-    arrangement_tones = metadata.get("arrangement_tones", [])
-    return arrangement_tones[0] if len(arrangement_tones) == 1 else {}
+    entries = metadata.get("arrangement_tones", [])
+
+    def select(matches):
+        if not matches:
+            return None
+        payloads = {json.dumps(_json_safe({field: entry.get(field) for field in ("base", "slots", "definitions")}),
+                               sort_keys=True) for entry in matches}
+        if len(payloads) != 1:
+            raise ValueError("Ambiguous tone metadata for arrangement: " + source_path)
+        return matches[0]
+
+    # Compare asset identity across every manifest before generic labels such
+    # as Combo/Lead can match an earlier, different arrangement.
+    for match in (
+        lambda key: _tone_key_stem(key) == source_stem,
+        lambda key: _tone_match_key_matches_source(key, source, source_stem, arrangement_id),
+        lambda key: bool(arrangement_id) and _tone_match_key_matches_arrangement_id(key, arrangement_id),
+    ):
+        result = select([entry for entry in entries if any(match(str(key)) for key in entry.get("match_keys") or [])])
+        if result is not None:
+            return result
+    return entries[0] if len(entries) == 1 else {}
+
+
+def _tone_key_stem(key: str) -> str:
+    return Path((key or "").strip().lower().rsplit(":", 1)[-1].replace("\\", "/")).stem
 
 
 def _tone_match_key_matches_source(key: str, source: str, source_stem: str, arrangement_id: str) -> bool:
     key = (key or "").strip().lower()
-    if not key:
+    if not key or key.isdigit():
         return False
-    key_stem = key.rsplit(":", 1)[-1].replace("\\", "/").rsplit("/", 1)[-1]
+    key_stem = _tone_key_stem(key)
     if key_stem == source_stem:
         return True
     if key_stem and source_stem.endswith(f"_{key_stem}"):
@@ -1864,9 +1880,7 @@ def _tone_match_key_matches_source(key: str, source: str, source_stem: str, arra
     if arrangement_id and key_slug == arrangement_id:
         tokens = set(re.split(r"[-_\\/.]+", source_stem))
         return arrangement_id in tokens
-    if key.isdigit():
-        return False
-    return len(key) >= 4 and key in source
+    return False
 
 
 def _tone_match_key_matches_arrangement_id(key: str, arrangement_id: str) -> bool:
@@ -1956,7 +1970,6 @@ def _normalize_tone_gear(gear: dict[str, Any]) -> dict[str, Any]:
         normalized["KnobValues"] = {
             str(name): value
             for name, value in knobs.items()
-            if str(name).strip()
         }
     else:
         normalized["KnobValues"] = {}
