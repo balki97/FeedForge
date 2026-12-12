@@ -109,7 +109,7 @@ jobs:
           node --check desktop/electron/main.cjs
           node --check desktop/electron/preload.cjs
           python -m pytest tests -q
-          node --test tests/test_gp5_ipc.cjs tests/test_songsterr_skip.cjs tests/test_songsterr_page.cjs
+          node --test tests/test_gp5_ipc.cjs tests/test_songsterr_skip.cjs tests/test_songsterr_page.cjs tests/test_songsterr_sync.mjs
           python -m compileall -q converter/src tools/start-demucs-server.py
           npm --prefix desktop run build
 

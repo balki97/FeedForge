@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, FileAudio, FolderOpen, ImageIcon, LoaderCircle, Music2, RefreshCw, Search, Trash2, Upload, XCircle } from "lucide-react";
 import { exportLyricEvents, lyricRows } from "./lyrics.mjs";
+import SyncEditor from "./SyncEditor.jsx";
 
 const api = window.feedbackConverter?.songsterr;
 
@@ -17,71 +18,6 @@ function safeName(value) {
 function outputName(form) {
   const base = [form.artist, form.title, form.album].filter(Boolean).join(" - ");
   return `${safeName(base) || "Songsterr Chart"}.feedpak`;
-}
-
-function formatTime(value) {
-  const seconds = Math.max(0, Number(value) || 0);
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-}
-
-function SyncTimeline({ preview, lyrics, offset, currentTime, currentMeasure, onSeek, onSelectLyric }) {
-  const dragWindow = useRef(null);
-  const measures = preview.measures || [];
-  const peaks = preview.waveform || [];
-  const duration = Number(preview.duration) || Math.max(1, measures.at(-1)?.time + 8 || 1);
-  const windowDuration = Math.min(duration, 40);
-  const windowStart = Math.max(0, Math.min(duration - windowDuration, currentTime - windowDuration / 2));
-  const windowEnd = windowStart + windowDuration;
-  const x = (time) => ((Number(time) || 0) - windowStart) / windowDuration * 1000;
-  const visibleMeasures = measures.filter(measure => {
-    const time = measure.time + Number(offset || 0);
-    return time >= windowStart && time <= windowEnd;
-  });
-  const visibleLyrics = lyrics.map((line, index) => ({
-    line, index, time: Number(line.t) + Number(offset || 0)
-  })).filter(item => item.time >= windowStart && item.time <= windowEnd);
-  const visiblePeaks = peaks.map((peak, index) => ({
-    peak, time: (index + .5) / peaks.length * duration
-  })).filter(item => item.time >= windowStart && item.time <= windowEnd);
-  const seek = (event, range = dragWindow.current || { start: windowStart, duration: windowDuration }) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    onSeek(range.start + (event.clientX - box.left) / box.width * range.duration);
-  };
-  return <>
-    <div className="sync-timeline" role="slider" tabIndex="0" aria-label="Audio sync timeline"
-      aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(currentTime)}
-      onPointerDown={event => {
-        dragWindow.current = { start: windowStart, duration: windowDuration };
-        event.currentTarget.setPointerCapture(event.pointerId);
-        seek(event, dragWindow.current);
-      }}
-      onPointerMove={event => { if (event.buttons === 1 && dragWindow.current) seek(event); }}
-      onPointerUp={event => { event.currentTarget.releasePointerCapture(event.pointerId); dragWindow.current = null; }}
-      onKeyDown={event => {
-        if (event.key === 'ArrowLeft') { event.preventDefault(); onSeek(Math.max(0, currentTime - 1)); }
-        if (event.key === 'ArrowRight') { event.preventDefault(); onSeek(Math.min(duration, currentTime + 1)); }
-      }}>
-      <svg viewBox="0 0 1000 184" preserveAspectRatio="none" aria-hidden="true">
-        <line className="waveform-center" x1="0" x2="1000" y1="86" y2="86"/>
-        {visiblePeaks.map(({ peak, time }, index) => <line className="waveform-bar" key={index}
-          x1={x(time)} x2={x(time)} y1={86 - peak * 70} y2={86 + peak * 70}/>) }
-        {visibleMeasures.map(measure => <g key={measure.measure}>
-          <line className={measure.measure === currentMeasure ? 'measure-marker active' : 'measure-marker'}
-            x1={x(measure.time + Number(offset || 0))} x2={x(measure.time + Number(offset || 0))} y1="4" y2="164"/>
-          <text x={x(measure.time + Number(offset || 0)) + 5} y="17">M{measure.measure}</text>
-        </g>)}
-        {visibleLyrics.map(({ line, index, time }) => <g className="lyric-hit" key={index}
-          onPointerDown={event => { event.stopPropagation(); onSelectLyric(index, time); }}>
-          <line className="lyric-marker-hitbox" x1={x(time)} x2={x(time)} y1="142" y2="180"/>
-          <line className="lyric-marker" x1={x(time)} x2={x(time)} y1="154" y2="177"/>
-          <title>{line.text}</title>
-        </g>)}
-        <line className="sync-playhead" x1={x(currentTime)} x2={x(currentTime)} y1="0" y2="180"/>
-      </svg>
-      <span className="timeline-start">{formatTime(windowStart)}</span><span className="timeline-current">{formatTime(currentTime)}</span><span className="timeline-end">{formatTime(windowEnd)}</span>
-    </div>
-    <div className="timeline-legend"><span><i className="measure-key"/>Measures</span><span><i className="lyric-key"/>LRC lines</span><small>Drag to seek · click an LRC marker to edit · arrow keys move one second</small></div>
-  </>;
 }
 
 function songEditor(result, selectedParts = [result.selected_part_id]) {
@@ -127,10 +63,9 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
   const [audioPreview, setAudioPreview] = useState(null);
   const [previewTime, setPreviewTime] = useState(0);
   const [selectedLyric, setSelectedLyric] = useState(null);
-  const [measureIndex, setMeasureIndex] = useState(0);
+  const [timingHistory, setTimingHistory] = useState({ undo: [], redo: [] });
   const audioRef = useRef(null);
   const audioSectionRef = useRef(null);
-  const lyricInputRefs = useRef([]);
   const stopRequestedRef = useRef(false);
   const [videoChoices, setVideoChoices] = useState(null);
   const [audioRecovery, setAudioRecovery] = useState(false);
@@ -150,13 +85,6 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
   const coverPreview = cover.preview || cover.url;
   const chartTime = previewTime - Number(offset || 0);
   const previewMeasure = audioPreview?.measures?.findLast((measure) => measure.time <= chartTime);
-  const latestPreviewLyric = lyrics.findLast((line) => Number(line.t) <= chartTime);
-  const previewLyric = latestPreviewLyric && chartTime <= Number(latestPreviewLyric.t) + Number(latestPreviewLyric.d || 3)
-    ? latestPreviewLyric : null;
-  const previewLyricIndex = previewLyric ? lyrics.indexOf(previewLyric) : -1;
-
-
-
   function loadEditor(entry) {
     setVideoChoices(null);
     setAudioRecovery(false);
@@ -173,7 +101,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
     setAudioPreview(entry.audioPreview || null);
     setPreviewTime(0);
     setSelectedLyric(null);
-    setMeasureIndex(0);
+    setTimingHistory({ undo: [], redo: [] });
     setOffset(entry.offset || 0);
   }
 
@@ -255,7 +183,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
   }
 
   function updateLyric(index, values) {
-    setLyrics((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...values } : line));
+    changeTiming({lyrics: lyrics.map((line, lineIndex) => lineIndex === index ? { ...line, ...values } : line)});
   }
 
   async function retryLyrics() {
@@ -268,7 +196,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
       });
       setSong((current) => ({ ...current, lyrics: result }));
       const lines = lyricRows(result.events);
-      setLyrics(lines);
+      changeTiming({lyrics: lines});
       setLyricsEnabled(Boolean(lines.length));
       setNotice(lines.length
         ? { type: "success", text: `Found ${lines.length} timed lyric lines from ${result.provider} (${result.match_method} match).` }
@@ -298,7 +226,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
         audio_path: audioPath, video_url: videoUrl, timing_mode: timingMode });
       setAudioPreview(result);
       setPreviewTime(0);
-      setMeasureIndex(0);
+      setTimingHistory({ undo: [], redo: [] });
       setAudioRecovery(false);
       setNotice(null);
     } catch (error) { setNotice({ type: "error", text: error.message }); }
@@ -437,7 +365,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
   async function importLyrics() {
     const events = await api.importLrc();
     if (!events) return;
-    setLyrics(lyricRows(events));
+    changeTiming({lyrics: lyricRows(events)});
     setLyricsEnabled(Boolean(events.length));
     setSong(current => ({...current, lyrics: {provider: "LRC file", events}}));
   }
@@ -447,13 +375,20 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
     if (audioRef.current) audioRef.current.currentTime = next;
     setPreviewTime(next);
   }
-  function editLyric(index, time = Number(lyrics[index]?.t) + Number(offset || 0)) {
-    setSelectedLyric(index);
-    seekPreview(time);
-    requestAnimationFrame(() => {
-      lyricInputRefs.current[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      lyricInputRefs.current[index]?.focus();
-    });
+  function changeTiming(change) {
+    setTimingHistory(current => ({undo: [...current.undo, {offset, lyrics}].slice(-100), redo: []}));
+    if (change.offset !== undefined) setOffset(change.offset);
+    if (change.lyrics !== undefined) setLyrics(change.lyrics);
+  }
+  function restoreTiming(direction) {
+    const stack = timingHistory[direction];
+    if (!stack.length) return;
+    const saved = stack.at(-1);
+    const other = direction === 'undo' ? 'redo' : 'undo';
+    setTimingHistory({...timingHistory, [direction]:stack.slice(0,-1), [other]:[...timingHistory[other], {offset, lyrics}].slice(-100)});
+    setOffset(saved.offset);
+    setLyrics(saved.lyrics);
+    setSelectedLyric(null);
   }
   return <section className="songsterr-workspace" aria-label="Create from Songsterr">
     <div className="source-entry">
@@ -497,28 +432,21 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
             <div className="section-heading"><h3>Preview & sync</h3><button disabled={!selectedTracks.length} onClick={preparePreview}>Prepare preview</button></div>
             <div className="form-grid">
               <label>Chart timing<select value={timingMode} onChange={event => {setTimingMode(event.target.value); setAudioPreview(null); setOffset(0);}}><option value="songsterr">Songsterr sync</option><option value="score">Score tempo</option></select></label>
-              <label>Chart offset (seconds)<input type="number" step="0.01" value={offset} onChange={event => setOffset(event.target.value)}/></label>
+              <label>Chart offset (seconds)<input type="number" step="0.01" value={offset} onChange={event => changeTiming({offset:event.target.value})}/></label>
             </div>
-            <p className="muted">Listen before exporting. Positive offsets move the chart and LRC lyrics later; negative offsets move both earlier. Use score tempo if the recording drifts out of sync over time.</p>
+            <p className="muted">Listen before exporting. Positive offsets move the chart and LRC lyrics later; negative offsets move both earlier. If alignment drifts, check that the audio is the same performance; a single offset cannot correct tempo differences.</p>
             {audioPreview && <>
               {audioPreview.source_url && <p className="file-value">Preview source: {audioPreview.source_url}</p>}
-              <audio ref={audioRef} key={audioPreview.audio_url} src={audioPreview.audio_url} controls preload="metadata" aria-label="Song audio preview" onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)} onError={() => setNotice({type:'error',text:'Audio preview could not be played. Try loading it again or choose local audio.'})}/>
-              <SyncTimeline preview={audioPreview} lyrics={lyricsEnabled ? lyrics : []} offset={offset}
-                currentTime={previewTime} currentMeasure={previewMeasure?.measure}
-                onSeek={seekPreview} onSelectLyric={editLyric}/>
-              <div className="transport-controls"><button onClick={() => seekPreview(previewTime - 5)}>−5 seconds</button><button onClick={() => audioRef.current?.paused ? audioRef.current.play() : audioRef.current?.pause()}>Play / pause</button><button onClick={() => seekPreview(previewTime + 5)}>+5 seconds</button></div>
-              <button className="sync-readout" disabled={!previewLyric} onClick={() => editLyric(previewLyricIndex)}><span>{previewMeasure ? `Measure ${previewMeasure.measure}` : 'Before first measure'}</span><strong>{previewLyric?.text || 'No LRC line at this point'}</strong>{previewLyric && <small>Click to edit</small>}</button>
-              <div className="sync-controls">
-                <label>Measure<select value={measureIndex} onChange={event => setMeasureIndex(Number(event.target.value))}>{audioPreview.measures.map((measure,index) => <option value={index} key={measure.measure}>Measure {measure.measure} · {measure.time.toFixed(2)}s</option>)}</select></label>
-                <button disabled={!audioPreview.measures.length} onClick={() => {const player=audioRef.current; if (player && Number.isFinite(player.duration)) setOffset(Number((player.currentTime-audioPreview.measures[measureIndex].time).toFixed(3)));}}>Align measure here</button>
-                <button disabled={!audioPreview.measures.length} onClick={() => {if(audioRef.current) audioRef.current.currentTime=Math.max(0,audioPreview.measures[measureIndex].time+Number(offset || 0));}}>Go to aligned measure</button>
-                <button onClick={() => setOffset(0)}>Reset offset</button>
-              </div>
-              <small className="muted">Pause at the start of a measure, select that measure, then align it. This shifts the whole chart; it does not correct tempo drift in a different performance.</small>
+              <SyncEditor key={audioPreview.audio_url} preview={audioPreview} lyrics={lyrics} lyricsEnabled={lyricsEnabled}
+                offset={offset} currentTime={previewTime} currentMeasure={previewMeasure?.measure} audioRef={audioRef}
+                onSeek={seekPreview} onTime={setPreviewTime} selectedLyric={selectedLyric} onSelectLyric={setSelectedLyric}
+                onChange={changeTiming} onUndo={() => restoreTiming('undo')} onRedo={() => restoreTiming('redo')}
+                canUndo={Boolean(timingHistory.undo.length)} canRedo={Boolean(timingHistory.redo.length)} active={active}
+                onError={text => setNotice({type:'error', text})}/>
             </>}
           </div>
         </section>
-        <section className="editor-section lyrics-editor"><div className="section-heading"><h2>LRC lyrics</h2><div className="compact-actions"><button onClick={() => guarded(importLyrics)}><Upload size={15}/> Import LRC</button><button onClick={retryLyrics}><RefreshCw size={15}/> Find LRC</button></div></div><label className="check-row"><input type="checkbox" checked={lyricsEnabled} disabled={!lyrics.length} onChange={event => setLyricsEnabled(event.target.checked)}/> Include {lyrics.length} timed lines</label><p className="muted">{song.lyrics?.provider || song.lyrics?.message || 'No synchronized LRC lyrics found. Import an .lrc file or search again.'}</p>{lyrics.length > 0 && <div className="lyrics-table"><div className="lyric-labels"><span>Seconds</span><span>Lyric line</span></div>{lyrics.map((line,index) => <div className={index === selectedLyric ? 'lyric-row active' : 'lyric-row'} key={index}><input aria-label={`Time for lyric ${index+1}`} type="number" min="0" step="0.01" value={line.t} onFocus={() => setSelectedLyric(index)} onChange={event => updateLyric(index,{t:event.target.value})}/><input ref={element => { lyricInputRefs.current[index] = element; }} aria-label={`Lyric ${index+1}`} value={line.text} onFocus={() => setSelectedLyric(index)} onChange={event => updateLyric(index,{text:event.target.value})}/></div>)}</div>}</section>
+        <section className="editor-section lyrics-editor"><div className="section-heading"><h2>LRC lyrics</h2><div className="compact-actions"><button onClick={() => guarded(importLyrics)}><Upload size={15}/> Import LRC</button><button onClick={retryLyrics}><RefreshCw size={15}/> Find LRC</button></div></div><label className="check-row"><input type="checkbox" checked={lyricsEnabled} disabled={!lyrics.length} onChange={event => setLyricsEnabled(event.target.checked)}/> Include {lyrics.length} timed lines</label><p className="muted">{song.lyrics?.provider || song.lyrics?.message || 'No synchronized LRC lyrics found. Import an .lrc file or search again.'}</p>{lyrics.length > 0 && <div className="lyrics-table"><div className="lyric-labels"><span>Audio seconds</span><span>Lyric line</span></div>{lyrics.map((line,index) => <div className={index === selectedLyric ? 'lyric-row active' : 'lyric-row'} key={index}><input aria-label={`Time for lyric ${index+1}`} type="number" min="0" step="0.01" value={Number((Number(line.t) + Number(offset || 0)).toFixed(3))} onFocus={() => setSelectedLyric(index)} onChange={event => updateLyric(index,{t:Number(event.target.value) - Number(offset || 0)})}/><input aria-label={`Lyric ${index+1}`} value={line.text} onFocus={() => setSelectedLyric(index)} onChange={event => updateLyric(index,{text:event.target.value})}/></div>)}</div>}</section>
       </fieldset>
       <footer className="creation-footer"><div><strong>{outputName(form)}</strong><small>{skipExisting ? "Existing output files are skipped." : "Existing files are kept; duplicates get a numbered filename."}</small></div><button className="primary" onClick={createFeedPak} disabled={Boolean(busy) || !selectedTracks.length}><Download size={17}/> {batch.length > 1 ? `Create ${batch.length} FeedPaks` : 'Create FeedPak'}</button></footer>
       {results.length > 0 && <section className="creation-results" aria-label="Creation results"><h2>Results</h2>{results.map((row,index) => <div key={index} className={row.ok ? 'result-ok' : 'result-failed'}>{row.ok ? <Check size={16}/> : <XCircle size={16}/>}<span>{row.skipped ? "Skipped existing: " : ""}{row.output_path || row.title}{row.error && <small>{row.error}</small>}{row.warnings?.map(warning => <small key={warning}>{warning}</small>)}</span>{row.ok && <button onClick={() => api.reveal(row.output_path)}>Show in folder</button>}</div>)}</section>}

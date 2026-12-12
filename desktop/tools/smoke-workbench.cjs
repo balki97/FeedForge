@@ -20,7 +20,7 @@ test("packaged workbench opens and preserves edits across Songsterr shortcuts", 
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 5 });
   });
   app = await electron.launch({
-    executablePath: path.resolve(__dirname, "../../release", executable[process.platform]),
+    executablePath: process.env.FEEDFORGE_TEST_EXE || path.resolve(__dirname, "../../release", executable[process.platform]),
     args: [`--user-data-dir=${profile}`]
   });
   const page = await app.firstWindow();

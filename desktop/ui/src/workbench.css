@@ -174,6 +174,29 @@ kbd { margin-inline: 8px 2px; padding: 2px 5px; background: var(--panel-2); bord
 .video-choice small { color: var(--muted); margin-top: 4px; }
 .video-choice button { flex-shrink: 0; }
 .lyrics-table { max-height: 270px; overflow-y: auto; }
+.sync-toolbar, .sync-loop { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.sync-toolbar label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.sync-clock { font-size: 19px; font-variant-numeric: tabular-nums; align-self: center; margin-right: auto; white-space: nowrap; }
+.sync-clock small { font-size: 12px; color: var(--muted); }
+.sync-studio audio { display: none; }
+.song-position { width: 100%; accent-color: var(--blue); cursor: pointer; }
+.sync-loop small { color: var(--muted); font-size: 11px; align-self: center; }
+.sync-loop button[aria-pressed=true] { border-color: var(--blue); background: var(--selection); }
+.timing-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.timing-panel { min-width: 0; padding: 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.timing-panel h4 { margin: 0 0 8px; font-size: 14px; }
+.timing-panel p, .timing-panel > small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.timing-panel .sync-controls { align-items: end; }
+.timing-panel label { min-width: 0; }
+.timing-panel select { max-width: 100%; }
+.timing-panel .sync-controls label { flex: 1; }
+.timing-panel .compact-actions { flex-wrap: wrap; margin: 10px 0; }
+.selected-lyric { display: grid; gap: 6px; min-height: 64px; padding: 12px; border-left: 2px solid var(--yellow); background: var(--panel); overflow-wrap: anywhere; }
+.selected-lyric small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.selected-lyric textarea { width: 100%; min-height: 52px; max-height: 160px; resize: vertical; font: inherit; line-height: 1.5; }
+.sync-feedback { min-height: 18px; color: var(--muted); font-size: 12px; }
+.sync-timeline { touch-action: none; }
+@media (max-width: 1000px) { .timing-panels { grid-template-columns: 1fr; } .timeline-legend { flex-wrap: wrap; } .timeline-legend small { margin-left: 0; } }
 .lyric-row, .lyric-labels { display: grid; grid-template-columns: 80px 1fr; gap: 8px; margin-bottom: 6px; }
 .lyric-row input { width: 100%; }
 .lyric-row.active input { border-color: var(--blue); background: var(--selection); }
