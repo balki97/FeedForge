@@ -163,11 +163,13 @@ jobs:
 
       - name: Open packaged workbench and test song shortcuts
         shell: bash
+        env:
+          FEEDFORGE_TEST_PACKAGED: "1"
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run -a node --test desktop/tools/smoke-workbench.cjs
+            xvfb-run -a node --test desktop/tools/smoke-workbench.cjs desktop/tools/smoke-sync.cjs
           else
-            node --test desktop/tools/smoke-workbench.cjs
+            node --test desktop/tools/smoke-workbench.cjs desktop/tools/smoke-sync.cjs
           fi
 
       - uses: actions/upload-artifact@v7

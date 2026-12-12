@@ -8,6 +8,7 @@ const {_electron:electron} = require('playwright-core');
 
 test('timing editor previews, aligns, stamps, undoes, loops and exports its edits', {timeout:90000}, async t => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(),'feedforge-sync-test-'));
+  await fs.mkdir(path.resolve(__dirname,'../../outputs/songsterr-december'), {recursive:true});
   let app;
   t.after(async()=> {if(app) await app.close(); await fs.rm(profile,{recursive:true,force:true,maxRetries:5});});
   // A generated local tone exercises playback without contacting any external service.
@@ -18,8 +19,11 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   wav.write('data',36); wav.writeUInt32LE(wav.length-44,40);
   for(let i=0;i<sampleRate*seconds;i++) wav.writeInt16LE(Math.round(Math.sin(i/sampleRate*440*Math.PI*2)*400),44+i*2);
   const audio=path.join(profile,'tone.wav'); await fs.writeFile(audio,wav);
-  app=await electron.launch({executablePath:process.env.FEEDFORGE_TEST_EXE || require('electron'),
-    args:[...(process.env.FEEDFORGE_TEST_EXE ? [] : [path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`]});
+  const packaged = process.env.FEEDFORGE_TEST_EXE || (process.env.FEEDFORGE_TEST_PACKAGED && path.resolve(__dirname,'../../release', {
+    win32:'win-unpacked/FeedForge.exe', darwin:'mac-arm64/FeedForge.app/Contents/MacOS/FeedForge', linux:'linux-unpacked/feedforge'
+  }[process.platform]));
+  app=await electron.launch({executablePath:packaged || require('electron'),
+    args:[...(packaged ? [] : [path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`]});
   await app.evaluate(({ipcMain}, {audioUrl,profile})=> {
     const replace=(name,handler)=>{ipcMain.removeHandler(name);ipcMain.handle(name,handler);};
     replace('songsterr:analyze',(_e,url)=>({url,title:'Timing workshop',artist:'Preview artist',album:'Test',song_id:19,

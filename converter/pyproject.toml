@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feedforge"
-version = "2.1.0"
+version = "2.1.1"
 description = "Desktop toolkit for FeedPak files for the FeedBack game."
 readme = "README.md"
 license = "MIT"
