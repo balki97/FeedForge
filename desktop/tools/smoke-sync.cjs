@@ -87,10 +87,8 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   // Exercise the renderer's actual create payload; the external converter is stubbed.
   await page.getByRole('button',{name:'Create FeedPak',exact:true}).click();
   const dialog=page.getByRole('dialog');
-  if(await dialog.isVisible()) {
-    const button=dialog.getByRole('button',{name:/continue|convert|create|without/i});
-    if(await button.count()===1) await button.click();
-  }
+  await dialog.waitFor();
+  await dialog.getByRole('button',{name:/continue|convert|create|without/i}).click();
   await page.getByText('FeedPak created with 1 arrangements and 3 timed lyric lines.').waitFor();
   const payload=await app.evaluate(()=>globalThis.syncTestPayload);
   assert.equal(payload.offset,5);
