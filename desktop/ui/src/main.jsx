@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Coffee, Download, ExternalLink, FileMusic, FolderOpen, Globe, Guitar, Plus, Power, RotateCw, Search, Server, SlidersHorizontal, Square, XCircle } from "lucide-react";
+import { House, Library, Coffee, Download, ExternalLink, FileMusic, FolderOpen, Globe, Guitar, Plus, Power, RotateCw, Search, Server, SlidersHorizontal, Square, XCircle } from "lucide-react";
 import { runConversionQueues, usesSharedRs1SongsAudio } from "./conversion-scheduler.mjs";
-import SongsterrWorkspace from "./features/songsterr/SongsterrWorkspace.jsx";
 import Home from "./features/Home.jsx";
 import ConversionDialog from "./features/ConversionDialog.jsx";
 import { importDestination } from "./import-navigation.mjs";
 import { prioritizeInspections } from "./inspection-queue.mjs";
-import feedForgeLogo from "../../assets/feedforge.png";
+import feedForgeLogo from "../../assets/feedforge.svg";
 import "./workbench.css";
 
 import { api, INSPECTION_WORKERS, AUTO_SETTING, DEFAULT_CONVERSION_WORKERS, DEFAULT_DEMUCS_STEM_JOBS, DEFAULT_DEMUCS_STEMS, DEMUCS_STEM_OPTIONS } from "./settings.mjs";
 import { stemServerBadge, headerStemStatusClass, headerStemStatusLabel, stemServerTitle, stemServerActionText, StemSetupProgress, stemServerDetail, stemServerPortOwners, stemServerMatchesSelection, normalizeStemSelection, toggleStemSelection, stemSelectionSummary, stemSelectionWarning, StemSetupChecklist, pythonPrereqTitle, Metric, LibraryAuditPanel, ConversionProgress, FilterSelect, selectedDemucsModel, defaultDemucsDevices, selectedDemucsDevice, normalizeAutoNumberSetting, normalizeInitialStemJobs, resolveConversionWorkerCount, resolveStemJobCount, mergeDemucsDevices, deviceLabel, deviceHelpText, stemJobHelpText, stemJobSelectionLabel, resolvedDeviceLabel, modelStatusLabel, DropZone, itemDisplayTitle, itemProgressSubtitle, Queue, FeedPakTools, Inspector } from "./WorkspacePanels.jsx";
 import { isSongPackage, fileType, isRs1SongsArchive, sortedOptions, arrangementTuningLabels, basename, reserveBatchOutputPaths, editedFeedpakPath, outputNameTemplateForFormat, commonAncestorDir, normalizePathKey, readSettings, normalizeAuditCriteria, writeSettings, parentDir } from "./workspace-utils.jsx";
+const SongsterrWorkspace = lazy(() => import("./features/songsterr/SongsterrWorkspace.jsx"));
+
 function DiscordIcon({ size = 17 }) {
   return (
     <svg
@@ -105,6 +106,11 @@ function App() {
   const [albumFilter, setAlbumFilter] = useState("all");
   const [tuningFilter, setTuningFilter] = useState("all");
   const [activeView, setActiveView] = useState("home");
+  const [songsterrOpened, setSongsterrOpened] = useState(false);
+  function navigate(view) {
+    if (view === "songsterr") setSongsterrOpened(true);
+    setActiveView(view);
+  }
   const workspaceRef = useRef(null);
   useEffect(() => { workspaceRef.current?.scrollTo(0, 0); }, [activeView]);
   const [settingsSection, setSettingsSection] = useState("conversion");
@@ -1147,7 +1153,7 @@ function App() {
 
   const viewTitle = {
     songsterr: "From Songsterr", stems: "Stem splitting", settings: "Settings",
-    feedpak: "Library & editor", workspace: "Convertor"
+    feedpak: "Library & editor", workspace: "Convert files"
   }[activeView];
 
   return (
@@ -1158,30 +1164,32 @@ function App() {
         if (ready) { setSettingsSection("conversion"); setActiveView("settings"); }
         else { setSeparateStems(true); setActiveView("stems"); }
       }} />}
-      <aside className="app-sidebar">
-        <div className="brand">
-          <img className="brand-logo" src={feedForgeLogo} alt="" />
-          <div>
-            <strong>FeedForge</strong>{appVersion && <span className="version-badge">v{appVersion}</span>}
-          </div>
+      <header className="app-mast">
+        <button className="mast-brand" onClick={() => navigate("home")} aria-label="FeedForge home">
+          <img src={feedForgeLogo} alt="FeedForge" />
+        </button>
+        <div className="mast-files">
+          <button onClick={chooseFiles}><FileMusic size={16}/>Open package</button>
+          <button onClick={() => chooseFolder("feedpak")}><FolderOpen size={16}/>Open library</button>
         </div>
+        {appVersion && <span className="mast-version">v{appVersion}</span>}
+      </header>
+      <aside className="app-sidebar">
         <nav className="side-nav" aria-label="FeedForge sections">
-          <button className={activeView === "home" ? "active" : ""} onClick={() => setActiveView("home")}><FolderOpen size={18}/><span>Home</span></button>
+          <button aria-current={activeView === "home" ? "page" : undefined} onClick={() => navigate("home")}><House size={18}/><span>Workbench</span></button>
+          <button aria-current={activeView === "feedpak" ? "page" : undefined} onClick={() => navigate("feedpak")}><Library size={18}/><span>Library &amp; editor</span></button>
           <span className="nav-group-label">Create FeedPak</span>
-          <button className={activeView === "workspace" ? "active" : ""} onClick={() => setActiveView("workspace")}>
+          <button aria-current={activeView === "workspace" ? "page" : undefined} onClick={() => setActiveView("workspace")}>
             <Guitar size={18} />
-            <span>Convertor</span>
+            <span>Convert files</span>
           </button>
-          <button className={activeView === "songsterr" ? "active" : ""} onClick={() => setActiveView("songsterr")}><FileMusic size={18}/><span>From Songsterr</span></button>
-          <button className={activeView === "stems" ? "active" : ""} onClick={() => setActiveView("stems")}>
+          <button aria-current={activeView === "songsterr" ? "page" : undefined} onClick={() => navigate("songsterr")}><FileMusic size={18}/><span>From Songsterr</span></button>
+          <span className="nav-group-label">Tools</span>
+          <button aria-current={activeView === "stems" ? "page" : undefined} onClick={() => setActiveView("stems")}>
             <Server size={18} />
-            <span>Tools · stems</span>
+            <span>Stem splitting</span>
           </button>
-          <button className={activeView === "feedpak" ? "active" : ""} onClick={() => setActiveView("feedpak")}>
-            <FileMusic size={18} />
-            <span>Library & editor</span>
-          </button>
-          <button className={activeView === "settings" ? "active" : ""} onClick={() => { setActiveView("settings"); if (settingsSection === "stems") setSettingsSection("conversion"); }}>
+          <button aria-current={activeView === "settings" ? "page" : undefined} onClick={() => { setActiveView("settings"); if (settingsSection === "stems") setSettingsSection("conversion"); }}>
             <SlidersHorizontal size={18} />
             <span>Settings</span>
           </button>
@@ -1189,7 +1197,7 @@ function App() {
         <div className="sidebar-links">
           <button className="support-link sidebar-support website" onClick={() => api.openWebsite()} title="Open FeedForge Hub">
             <Globe size={17} />
-            Website
+            FeedForge Hub
           </button>
           <button className="support-link sidebar-support discord" onClick={() => api.openDiscord()} title="Join the FeedForge Discord">
             <DiscordIcon size={17} />
@@ -1260,10 +1268,12 @@ function App() {
           <ConversionProgress progress={conversionProgress} isConverting={isConverting} />
         )}
 
-        <div hidden={activeView !== "songsterr"}>
-          <SongsterrWorkspace skipExisting={skipExisting} requestConversion={requestConversion} outputDir={outputDir} setOutputDir={setOutputDir} onCreated={paths => addFiles(paths, null, false)} />
-        </div>
-        {activeView === "home" ? <Home navigate={setActiveView} chooseFiles={chooseFiles} chooseFolder={() => chooseFolder("feedpak")} items={items} selectItem={item => {setSelectedId(item.id); setActiveView(item.sourceType === "feedpak" ? "feedpak" : "workspace");}} /> : activeView === "songsterr" ? null : activeView === "settings" || activeView === "stems" ? (
+        {songsterrOpened && <div hidden={activeView !== "songsterr"}>
+          <Suspense fallback={<p role="status">Opening Songsterr editor…</p>}>
+            <SongsterrWorkspace active={activeView === "songsterr"} skipExisting={skipExisting} requestConversion={requestConversion} outputDir={outputDir} setOutputDir={setOutputDir} onCreated={paths => addFiles(paths, null, false)} />
+          </Suspense>
+        </div>}
+        {activeView === "home" ? <Home navigate={navigate} chooseFiles={chooseFiles} items={items} selectItem={item => {setSelectedId(item.id); setActiveView(item.sourceType === "feedpak" ? "feedpak" : "workspace");}} /> : activeView === "songsterr" ? null : activeView === "settings" || activeView === "stems" ? (
           <section className={`settings-page ${activeView === "stems" ? "settings-page-full" : ""}`}>
             {activeView === "settings" && (
               <div className="settings-nav" aria-label="Settings sections">

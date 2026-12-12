@@ -1,6 +1,5 @@
 import React from "react";
-import { Guitar, FileMusic, FolderOpen, Music2, ArrowRight, Disc3 } from "lucide-react";
-import studio from "../../../assets/home-studio.png";
+import { FileMusic, ArrowRight, Disc3, FolderOpen } from "lucide-react";
 
 function Artwork({ item }) {
   const [failed, setFailed] = React.useState(false);
@@ -10,25 +9,33 @@ function Artwork({ item }) {
     : <Disc3 aria-hidden="true" />}</span>;
 }
 
-export default function Home({ navigate, chooseFiles, chooseFolder, items, selectItem }) {
+export default function Home({ navigate, chooseFiles, items, selectItem }) {
   const recent = items.slice(-8).reverse();
   return <section className="home-workspace">
-    <div className="home-hero" style={{ backgroundImage: `url(${studio})` }}>
-      <div className="home-hero-content">
-        <h1>FeedForge</h1>
-        <p className="home-formats">Songsterr <span>·</span> FeedPak</p>
-        <div className="home-create-actions">
-          <button className="primary" onClick={() => navigate("workspace")}><Guitar size={19}/><span>Convert files</span><ArrowRight size={17}/></button>
-          <button onClick={() => navigate("songsterr")}><Music2 size={19}/><span>Create from Songsterr</span><ArrowRight size={17}/></button>
-        </div>
-        <div className="home-open-actions">
-          <button onClick={chooseFiles}><FileMusic size={16}/>Open package</button>
-          <button onClick={chooseFolder}><FolderOpen size={16}/>Open library</button>
-        </div>
-      </div>
+    <h1 className="home-title">Workbench</h1>
+    <div className="home-sources" role="group" aria-label="Create a FeedPak">
+      <button className="source-card" onClick={() => navigate("workspace")} aria-label="Convert files">
+        <span className="source-art sleeve-art" aria-hidden="true">
+          <span className="record-and-sleeve"><span className="record-disc"/><span className="record-sleeve"/></span>
+        </span>
+        <span className="source-caption"><span><strong>Convert files</strong><small>Build FeedPaks from Rocksmith archives.</small></span><ArrowRight/></span>
+      </button>
+      <button className="source-card" onClick={() => navigate("songsterr")} aria-label="Create from Songsterr">
+        <span className="source-art tab-art" aria-hidden="true">
+          <span className="tab-sheet"><b>TAB</b><span className="tab-staff">
+            {["3", "0", "0", "0", "2", "3"].map((fret, string) =>
+              <span className="tab-string" key={string} style={{ "--beat": 5 - string }}><i>{fret}</i></span>
+            )}
+          </span></span>
+        </span>
+        <span className="source-caption"><span><strong>Create from Songsterr</strong><small>Build FeedPaks from guitar tab links.</small></span><ArrowRight/></span>
+      </button>
     </div>
     <div className="home-session">
-      <div className="home-session-heading"><div><h2>On your workbench</h2><span>This session · {items.length} {items.length === 1 ? "file" : "files"}</span></div><button onClick={() => navigate("feedpak")}>Library & editor<ArrowRight size={16}/></button></div>
+      <div className="home-session-heading">
+        <h2>Session files <span>{items.length}</span></h2>
+        <button onClick={() => navigate("feedpak")}>Library &amp; editor<ArrowRight size={16}/></button>
+      </div>
       {recent.length ? <div className="home-file-list">{recent.map((item, index) => <button className="home-file-row" key={item.id} onClick={() => selectItem(item)} title={item.path}>
         <span className="home-row-number">{String(index + 1).padStart(2, "0")}</span>
         <Artwork item={item}/>
@@ -37,7 +44,12 @@ export default function Home({ navigate, chooseFiles, chooseFolder, items, selec
         <span className="home-file-type">{item.sourceType === "feedpak" ? "FeedPak" : "PSARC"}</span>
         <span className={`home-file-status status-${item.status}`}>{item.status.replaceAll("-", " ")}</span>
         <ArrowRight className="home-row-arrow" size={17}/>
-      </button>)}</div> : <div className="home-empty"><Disc3 size={38} strokeWidth={1}/><h3>No files opened yet</h3><button onClick={chooseFolder}><FolderOpen size={16}/>Open library</button></div>}
+      </button>)}</div> : <div className="home-empty">
+        <FolderOpen size={26} strokeWidth={1.35} aria-hidden="true"/>
+        <h3>Drop a PSARC or FeedPak here</h3>
+        <button onClick={chooseFiles}><FileMusic size={15}/>Open package</button>
+      </div>}
+
     </div>
   </section>;
 }

@@ -164,6 +164,15 @@ jobs:
         shell: bash
         run: python tools/smoke-gp5.py
 
+      - name: Open packaged workbench and test song shortcuts
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run -a node --test desktop/tools/smoke-workbench.cjs
+          else
+            node --test desktop/tools/smoke-workbench.cjs
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
