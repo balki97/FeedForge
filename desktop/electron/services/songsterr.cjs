@@ -31,7 +31,7 @@ function outputPayload(payload) {
   return { ...payload, output_path: output, skipped: false };
 }
 
-function registerSongsterr({ app, ipcMain, dialog, window, runConverter, terminateChildProcessTree, logDebug, removeTemporaryDirectory }) {
+function registerSongsterr({ app, ipcMain, dialog, window, runConverter, terminateChildProcessTree, logDebug, removeTemporaryDirectory, readPage }) {
   let active = null;
   const previews = new Set();
   app.whenReady?.().then(() => {
@@ -45,13 +45,13 @@ function registerSongsterr({ app, ipcMain, dialog, window, runConverter, termina
     }
   });
   app.on?.("before-quit", () => {
-    if (active) { active.cancelled = true; terminateChildProcessTree(active.child); }
+    if (active) { active.cancelled = true; active.controller.abort(); terminateChildProcessTree(active.child); }
     for (const directory of previews) removeTemporaryDirectory(directory);
   });
   const send = (event, progress) => { if (!event.sender.isDestroyed()) event.sender.send("songsterr:progress", progress); };
   async function invoke(event, action, payload) {
     if (active) throw new Error("A Songsterr operation is already running.");
-    const state = { cancelled: false, child: null };
+    const state = { cancelled: false, child: null, controller: new AbortController() };
     active = state;
     try {
       const payloads = action === "batch" ? payload : [payload];
@@ -73,6 +73,15 @@ function registerSongsterr({ app, ipcMain, dialog, window, runConverter, termina
             continue;
           }
           directory = fs.mkdtempSync(path.join(app.getPath("temp"), "feedforge-songsterr-job-"));
+          let pageFile = "";
+          if (readPage && ["analyze", "preview", "create"].includes(operation)) {
+            const url = validateUrl(operation === "analyze" ? value : value.url);
+            send(event, { stage: "Reading Songsterr tab", title, index: index + 1, total: payloads.length });
+            const page = await readPage(url, state.controller.signal);
+            if (state.cancelled) throw new Error("Songsterr operation cancelled.");
+            pageFile = path.join(directory, "songsterr-page.json");
+            fs.writeFileSync(pageFile, JSON.stringify(page));
+          }
           if (operation === "preview") value.preview_dir = directory;
           const request = path.join(directory, "request.json");
           fs.writeFileSync(request, JSON.stringify({ action: operation, payload: value }));
@@ -81,6 +90,7 @@ function registerSongsterr({ app, ipcMain, dialog, window, runConverter, termina
           const result = await runConverter(["songsterr", request], {
             logOutput: false,
             env: { ...process.env, TEMP: directory, TMP: directory, TMPDIR: directory,
+              FEEDFORGE_SONGSTERR_PAGE: pageFile,
               SONGSTERR_NODE_PATH: process.execPath, ELECTRON_RUN_AS_NODE: "1" },
             onSpawn: child => {
               state.child = child;
@@ -121,7 +131,10 @@ function registerSongsterr({ app, ipcMain, dialog, window, runConverter, termina
     const value = outputPayload({ ...payload, skip_existing: true });
     return { skipped: value.skipped === true, output_path: value.output_path };
   });
-  ipcMain.handle("songsterr:cancel", () => { if (active) active.cancelled = true; return { stopping: Boolean(active) }; });
+  ipcMain.handle("songsterr:cancel", () => {
+    if (active) { active.cancelled = true; active.controller.abort(); }
+    return { stopping: Boolean(active) };
+  });
   ipcMain.handle("songsterr:defaults", () => ({ output_dir: app.getPath("desktop") }));
   ipcMain.handle("songsterr:cover", async () => {
     const result = await dialog.showOpenDialog(window(), { properties: ["openFile"], filters: [{ name: "Artwork", extensions: ["png", "jpg", "jpeg", "webp"] }] });

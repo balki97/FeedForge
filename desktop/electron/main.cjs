@@ -6,9 +6,11 @@ const http = require("http");
 const https = require("https");
 const path = require("path");
 const { registerSongsterr } = require("./services/songsterr.cjs");
+const { readSongsterrPage } = require("./services/songsterr-page.cjs");
 
 registerSongsterr({ app, ipcMain, dialog, window: () => mainWindow, runConverter,
-  terminateChildProcessTree, logDebug, removeTemporaryDirectory });
+  terminateChildProcessTree, logDebug, removeTemporaryDirectory,
+  readPage: (url, signal) => readSongsterrPage(url, { BrowserWindow, signal }) });
 
 let mainWindow;
 let inspectCacheRoot;

@@ -13,6 +13,21 @@ from feedback_converter.cli import main
 URL = "https://www.songsterr.com/a/wsa/caramel-candid-sugar-on-the-wound-tab-s6843450"
 
 
+def test_desktop_metadata_avoids_refetch_and_preserves_exact_revision(tmp_path, monkeypatch):
+    url = URL + "/r1234"
+    video_url = "https://www.songsterr.com/api/video-points/6843450/1234/list"
+    state = {"meta": {"current": {"songId": 6843450, "revisionId": 1234}}}
+    snapshot = tmp_path / "page.json"
+    snapshot.write_text(json.dumps({"url": url, "state": state,
+                                   "responses": {video_url: [{"videoId": "example"}]}}))
+    monkeypatch.setenv("FEEDFORGE_SONGSTERR_PAGE", str(snapshot))
+    monkeypatch.setattr(songsterr, "_verified_urlopen", lambda *args: pytest.fail("Metadata already loaded"))
+    assert songsterr._page_state(url) == state
+    assert json.loads(songsterr._get_bytes(video_url)) == [{"videoId": "example"}]
+    with pytest.raises(ValueError, match="different tab"):
+        songsterr._page_state(URL)
+
+
 @pytest.mark.parametrize("url", [URL, "https://songsterr.com/api/video-points/1/2/list"])
 def test_direct_403_is_actionable_and_does_not_retry(monkeypatch, url):
     def denied(request):

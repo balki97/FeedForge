@@ -17,10 +17,14 @@ test('Songsterr skips existing output before running converter; mixed batches co
   assert.equal(path.basename(outputPayload({...payload, skip_existing: false}).output_path), 'Existing (2).feedpak');
   const handlers = new Map();
   let calls = 0;
+  let pageLoads = 0;
   registerSongsterr({ app: { getPath: () => dir }, ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    readPage: async url => { pageLoads++; return {url, state:{meta:{current:{songId:19}}}, responses:{}}; },
     logDebug() {}, removeTemporaryDirectory: p => fs.rmSync(p, { recursive: true, force: true }),
-    runConverter: async args => {
+    runConverter: async (args, options) => {
       calls++;
+      const page = JSON.parse(fs.readFileSync(options.env.FEEDFORGE_SONGSTERR_PAGE, 'utf8'));
+      assert.equal(page.url, payload.url);
       const value = JSON.parse(fs.readFileSync(args[1], 'utf8')).payload;
       fs.writeFileSync(value.output_path, 'created');
       return { code: 0, stdout: JSON.stringify({ok: true, result: {output_path: value.output_path}}) };
@@ -30,8 +34,10 @@ test('Songsterr skips existing output before running converter; mixed batches co
   assert.equal(handlers.get('songsterr:checkOutput')(event, payload).skipped, true);
   assert.equal((await handlers.get('songsterr:create')(event, payload)).skipped, true);
   assert.equal(calls, 0);
+  assert.equal(pageLoads, 0);
   const result = await handlers.get('songsterr:batch')(event, [payload, {...payload, output_name: 'New.feedpak'}]);
   assert.equal(calls, 1);
+  assert.equal(pageLoads, 1);
   assert.equal(result.created, 1);
   assert.equal(result.existing, 1);
   assert.equal(result.failed, 0);

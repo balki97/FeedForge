@@ -73,7 +73,16 @@ def _verified_urlopen(request):
         ) from exc
 
 
+def _desktop_page():
+    """Metadata supplied by the desktop browser for this conversion job only."""
+    filename = os.environ.get("FEEDFORGE_SONGSTERR_PAGE")
+    return json.loads(Path(filename).read_text(encoding="utf-8")) if filename else None
+
+
 def _get_bytes(url):
+    page = _desktop_page()
+    if page and str(url) in page.get("responses", {}):
+        return json.dumps(page["responses"][str(url)]).encode("utf-8")
     request = urllib.request.Request(str(url), headers={
         "User-Agent": USER_AGENT,
         "Accept": "application/json,text/html,*/*",
@@ -113,6 +122,11 @@ def _get_bytes(url):
 
 
 def _page_state(url):
+    page = _desktop_page()
+    if page:
+        if page.get("url") != str(url):
+            raise ValueError("Songsterr browser metadata belongs to a different tab")
+        return page["state"]
     text = _get_bytes(url).decode("utf-8")
     match = _STATE_RE.search(text)
     if not match:
