@@ -39,7 +39,9 @@ jobs:
             sha256: 2f98c77f756079f63fbd119939067f1ed461d77e70993bc4cc372736d859c84a
             executable: vgmstream-cli
             artifact: FeedForge-Linux-x64
-            files: release/*.AppImage
+            files: |
+              release/*.AppImage
+              release/feedforge-linux-x64.json
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -174,15 +176,19 @@ jobs:
             node --test desktop/tools/smoke-workbench.cjs desktop/tools/smoke-sync.cjs
           fi
 
-      - name: Sign Windows update metadata
-        if: runner.os == 'Windows'
+      - name: Sign update metadata
+        if: runner.os != 'macOS'
         shell: pwsh
         env:
           FEEDFORGE_UPDATE_KEY: ${{ secrets.FEEDFORGE_UPDATE_KEY }}
         run: |
           $version = node -p "require('./desktop/package.json').version"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Release tag and version differ.' }
-          node tools/sign-windows-update.cjs release $version
+          node tools/sign-update.cjs release $version
+
+      - name: Verify signed AppImage replacement and Electron relaunch
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node desktop/tools/test-appimage.cjs
 
       - uses: actions/upload-artifact@v7
         with:

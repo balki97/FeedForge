@@ -8,7 +8,9 @@ const { once } = require('node:events');
 const releases = 'https://github.com/balki97/FeedForge/releases';
 const product = 'com.feedforge.app';
 const stable = /^(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/;
-const filename = (version, kind) => 'FeedForge.' + (kind === 'installed' ? 'Setup.' : '') + version + '.exe';
+const platformFor = kind => kind === 'appimage' ? 'linux-x64' : 'win32-x64';
+const filename = (version, kind) => kind === 'appimage' ? 'FeedForge-' + version + '.AppImage'
+  : 'FeedForge.' + (kind === 'installed' ? 'Setup.' : '') + version + '.exe';
 const invalid = () => { throw Error('Update verification failed. Your copy of FeedForge has not changed.'); };
 
 function windowsTarget(exe, env, name) {
@@ -23,12 +25,23 @@ function windowsTarget(exe, env, name) {
   return null;
 }
 
+function linuxTarget(exe, {APPIMAGE:original, APPDIR}) {
+  if (!original || !APPDIR || !path.isAbsolute(original) || !path.isAbsolute(APPDIR) ||
+      !exe.startsWith(APPDIR + '/') || !/\.AppImage$/i.test(original)) return null;
+  try {
+    const stat = fs.lstatSync(original);
+    if (!stat.isFile() || stat.uid !== process.getuid() || !(stat.mode & 0o100)) return null;
+    fs.accessSync(path.dirname(original), fs.constants.W_OK);
+    return {kind:'appimage',original};
+  } catch { return null; }
+}
+
 function readUpdate(envelope, key, current, version, kind) {
   if (typeof envelope?.payload !== 'string' || typeof envelope.signature !== 'string' ||
       !verify(null, Buffer.from(envelope.payload), key, Buffer.from(envelope.signature,'base64'))) invalid();
   const info = JSON.parse(envelope.payload);
-  if (info.product !== product || info.platform !== 'win32-x64' || !stable.test(current) ||
-      !stable.test(version) || version !== info.version || !['installed','portable'].includes(kind)) invalid();
+  if (info.product !== product || info.platform !== platformFor(kind) || !stable.test(current) ||
+      !stable.test(version) || version !== info.version || !['installed','portable','appimage'].includes(kind)) invalid();
   const parts = current.split('.');
   if (!(version.split('.').map((n,i)=>Number(n)-Number(parts[i])).find(n=>n!==0) > 0)) invalid();
   const asset = info.assets?.[kind];
@@ -39,7 +52,7 @@ function readUpdate(envelope, key, current, version, kind) {
 
 async function fetchUpdate(current, version, kind, key, request = fetch) {
   if (!stable.test(version)) invalid();
-  const response = await request(releases + '/download/v' + version + '/feedforge-win32-x64.json',
+  const response = await request(releases + '/download/v' + version + '/feedforge-' + platformFor(kind) + '.json',
     {signal:AbortSignal.timeout(15000), cache:'no-store'});
   if (!response.ok) throw Error('Update information is unavailable.');
   const chunks = [];
@@ -123,8 +136,27 @@ try {
 }
 `;
 
-async function launchUpdate(target, asset, file, originalHash) {
+async function replaceAppImage(original, file, originalHash, relaunch) {
+  const stat = await fs.promises.lstat(original);
+  if (!stat.isFile() || stat.uid !== process.getuid() || await fileHash(original) !== originalHash) invalid();
+  await fs.promises.chmod(file,stat.mode & 0o755);
+  // Linux keeps the mounted inode alive while the pathname changes atomically.
+  const backup = file + '.previous';
+  await fs.promises.link(original,backup);
+  await fs.promises.rename(file,original);
+  try {
+    relaunch({execPath:original,args:[]});
+  } catch (error) {
+    await fs.promises.rename(backup,original);
+    throw error;
+  }
+  await fs.promises.unlink(backup).catch(()=>{});
+  await fs.promises.rmdir(path.dirname(file)).catch(()=>{});
+}
+
+async function launchUpdate(target, asset, file, originalHash, relaunch) {
   if (await fileHash(file) !== asset.sha256) invalid();
+  if (target.kind === 'appimage') return replaceAppImage(target.original,file,originalHash,relaunch);
   const options = {detached:true,stdio:'ignore',windowsHide:true,cwd:path.dirname(file)};
   let child;
   if (target.kind === 'portable') {
@@ -144,4 +176,4 @@ async function launchUpdate(target, asset, file, originalHash) {
   child.unref();
 }
 
-module.exports = {windowsTarget, readUpdate, fetchUpdate, downloadUpdate, fileHash, launchUpdate, filename, product, stable};
+module.exports = {windowsTarget, linuxTarget, readUpdate, fetchUpdate, downloadUpdate, fileHash, launchUpdate, filename, product, stable};

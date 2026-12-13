@@ -1,11 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const {windowsTarget,fetchUpdate,downloadUpdate,fileHash,launchUpdate} = require('./updates.cjs');
+const {windowsTarget,linuxTarget,fetchUpdate,downloadUpdate,fileHash,launchUpdate} = require('./updates.cjs');
 
 function registerUpdates({app,ipcMain,dialog,window,checkForUpdates,busy}) {
   let release, download, ready, installing = false;
-  const target = app.isPackaged && process.platform === 'win32' && process.arch === 'x64'
-    ? windowsTarget(process.execPath,process.env,app.getName()) : null;
+  const target = !app.isPackaged || process.arch !== 'x64' ? null
+    : process.platform === 'win32' ? windowsTarget(process.execPath,process.env,app.getName())
+    : process.platform === 'linux' ? linuxTarget(process.execPath,process.env) : null;
   const cache = path.join(app.getPath('userData'),'updates');
   const root = target?.original ? path.dirname(target.original) : cache;
   const authorized = event => event.sender === window()?.webContents && event.senderFrame === event.sender.mainFrame;
@@ -71,7 +72,7 @@ function registerUpdates({app,ipcMain,dialog,window,checkForUpdates,busy}) {
         detail:'Unsaved edits will be lost. Save any work before restarting.'});
       if (answer.response !== 1) { installing = false; return {ready:true}; }
       if (busy()) { installing = false; return wait; }
-      await launchUpdate(target,release,ready.file,ready.originalHash);
+      await launchUpdate(target,release,ready.file,ready.originalHash,options=>app.relaunch(options));
       app.quit();
       return {ready:true};
     } catch {

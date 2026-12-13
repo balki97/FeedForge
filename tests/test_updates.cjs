@@ -4,7 +4,7 @@ const {generateKeyPairSync} = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const {signRelease} = require('../tools/sign-windows-update.cjs');
+const {signRelease} = require('../tools/sign-update.cjs');
 const {filename,fetchUpdate,readUpdate,downloadUpdate,windowsTarget} = require('../desktop/electron/services/updates.cjs');
 
 test('signed updates bind the release version, copy type, size and contents',async t=>{
