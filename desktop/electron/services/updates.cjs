@@ -93,22 +93,28 @@ $target = $env:FF_ORIGINAL
 $source = $env:FF_DOWNLOAD
 $backup = $source + '.previous'
 $replaced = $false
+function Get-FeedForgeDigest($file) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $stream = [IO.File]::OpenRead($file)
+  try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+  finally { $stream.Dispose(); $sha.Dispose() }
+}
 try {
-  $appProcess = Get-Process -Id $env:FF_PID -ErrorAction SilentlyContinue
+  $appProcess = $null
+  try { $appProcess = [Diagnostics.Process]::GetProcessById([int]$env:FF_PID) } catch [ArgumentException] {}
   if ($appProcess -and !$appProcess.WaitForExit(60000)) { throw 'FeedForge is still running.' }
-  if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $env:FF_EXPECTED) { throw 'Download changed.' }
-  if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $env:FF_ORIGINAL_HASH) { throw 'Original changed.' }
+  if ((Get-FeedForgeDigest $source) -ne $env:FF_EXPECTED) { throw 'Download changed.' }
+  if ((Get-FeedForgeDigest $target) -ne $env:FF_ORIGINAL_HASH) { throw 'Original changed.' }
   for ($attempt=0; $attempt -lt 120; $attempt++) {
     try { [IO.File]::Replace($source,$target,$backup); $replaced=$true; break }
-    catch [IO.IOException] { Start-Sleep -Milliseconds 250 }
+    catch [IO.IOException] { [Threading.Thread]::Sleep(250) }
   }
   if (!$replaced) { throw 'The portable file is in use.' }
-  Start-Process -FilePath $target -WorkingDirectory ([IO.Path]::GetDirectoryName($target))
-  Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath ([IO.Path]::GetDirectoryName($source)) -ErrorAction SilentlyContinue
+  [void][Diagnostics.Process]::Start($target)
+  try { [IO.File]::Delete($backup); [IO.Directory]::Delete([IO.Path]::GetDirectoryName($source)) } catch {}
 } catch {
   if ($replaced -and [IO.File]::Exists($backup)) { [IO.File]::Replace($backup,$target,$null) }
-  Add-Type -AssemblyName PresentationFramework
+  [void][Reflection.Assembly]::LoadWithPartialName('PresentationFramework')
   [void][Windows.MessageBox]::Show('Could not update the portable copy. Close other copies of FeedForge and try again.','FeedForge')
   exit 1
 }

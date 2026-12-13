@@ -21,7 +21,7 @@ async function signRelease(root, version, key) {
 if (require.main === module) {
   const key = process.env.FEEDFORGE_UPDATE_KEY;
   const publicKey = fs.readFileSync(path.join(__dirname,'../desktop/electron/update-public.pem'),'utf8');
-  if (!key || createPublicKey(key).export({format:'pem',type:'spki'}).trim() !== publicKey.trim())
+  if (!key || !createPublicKey(key).equals(createPublicKey(publicKey)))
     throw Error('Missing or mismatched release signing key');
   signRelease(process.argv[2],process.argv[3].replace(/^v/,''),key).catch(error=>{console.error(error.message);process.exitCode=1;});
 }

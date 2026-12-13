@@ -2,7 +2,6 @@
 const {app,dialog} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
 const kind = process.env.PORTABLE_EXECUTABLE_FILE ? 'portable' : 'installed';
 const profile = path.join(lab,kind);
 fs.mkdirSync(profile,{recursive:true});

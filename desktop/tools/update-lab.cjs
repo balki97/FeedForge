@@ -9,6 +9,7 @@ const {signRelease} = require('../../tools/sign-windows-update.cjs');
 const {filename,fileHash} = require('../electron/services/updates.cjs');
 const assert = require('node:assert/strict');
 const desktop = path.resolve(__dirname,'..');
+fs.mkdirSync(path.resolve(desktop,'../outputs'),{recursive:true});
 const lab = fs.mkdtempSync(path.resolve(desktop,'../outputs/update-lab-'));
 const product = 'FeedForgeLab' + randomBytes(4).toString('hex');
 const current = require('../package.json').version;

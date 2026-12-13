@@ -123,7 +123,11 @@
     "toolsets": {
       "appimage": "1.0.3"
     },
+    "nsis": {
+      "artifactName": "FeedForge.Setup.${version}.exe"
+    },
     "portable": {
+      "artifactName": "FeedForge.${version}.exe",
       "unpackDirName": "FeedForge-${version}"
     },
     "afterAllArtifactBuild": "tools/clean-release.cjs"
