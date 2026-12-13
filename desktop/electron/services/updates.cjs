@@ -110,6 +110,9 @@ try {
     catch [IO.IOException] { [Threading.Thread]::Sleep(250) }
   }
   if (!$replaced) { throw 'The portable file is in use.' }
+  foreach ($name in 'FF_SWAP','FF_ORIGINAL','FF_DOWNLOAD','FF_EXPECTED','FF_ORIGINAL_HASH','FF_PID') {
+    [Environment]::SetEnvironmentVariable($name,$null)
+  }
   [void][Diagnostics.Process]::Start($target)
   try { [IO.File]::Delete($backup); [IO.Directory]::Delete([IO.Path]::GetDirectoryName($source)) } catch {}
 } catch {
@@ -125,12 +128,15 @@ async function launchUpdate(target, asset, file, originalHash) {
   const options = {detached:true,stdio:'ignore',windowsHide:true,cwd:path.dirname(file)};
   let child;
   if (target.kind === 'portable') {
-    const env = {...process.env, FF_ORIGINAL:target.original, FF_DOWNLOAD:file, FF_EXPECTED:asset.sha256,
+    const env = {...process.env, FF_SWAP:swapPortable, FF_ORIGINAL:target.original, FF_DOWNLOAD:file, FF_EXPECTED:asset.sha256,
       FF_ORIGINAL_HASH:originalHash, FF_PID:String(process.pid)};
     for (const name of Object.keys(env)) if (name.startsWith('PORTABLE_EXECUTABLE_')) delete env[name];
     // Keep the helper out of both the launcher extraction and download directories.
-    child = spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
-      ['-NoProfile','-NonInteractive','-Command',swapPortable], {...options,env,cwd:path.dirname(target.original)});
+    // PowerShell can exit without running -Command when spawned directly as a
+    // detached process. Let a hidden cmd host it with a fixed command line.
+    const command = '""%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -Command "& ([scriptblock]::Create($env:FF_SWAP))""';
+    child = spawn(path.join(process.env.SystemRoot,'System32','cmd.exe'),
+      ['/d','/s','/c',command], {...options,windowsVerbatimArguments:true,env,cwd:path.dirname(target.original)});
   } else {
     child = spawn(file,['/S','--updated','--force-run','--currentuser'],options);
   }
