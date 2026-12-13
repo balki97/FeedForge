@@ -42,6 +42,14 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.getByRole('button',{name:'Prepare preview',exact:true}).click();
   await page.getByRole('slider',{name:'Audio sync timeline'}).waitFor();
   await page.locator('audio').evaluate(audio=>new Promise(resolve=>{if(audio.readyState>=1)resolve();else audio.addEventListener('loadedmetadata',resolve,{once:true});}));
+  const volume=page.getByRole('slider',{name:'Preview volume',exact:true});
+  await volume.fill('35');
+  assert.equal(await page.locator('audio').evaluate(audio=>audio.volume),.35);
+  await page.getByRole('button',{name:'Mute preview',exact:true}).click();
+  assert.equal(await page.locator('audio').evaluate(audio=>audio.muted),true);
+  await page.getByRole('button',{name:'Unmute preview',exact:true}).click();
+  assert.equal(await page.locator('audio').evaluate(audio=>audio.muted),false);
+  assert.equal(await page.locator('audio').evaluate(audio=>audio.volume),.35);
   const position=page.getByRole('slider',{name:'Position in whole song'});
   await position.fill('5');
   await page.getByRole('button',{name:'Align to playhead',exact:true}).click();
@@ -85,6 +93,10 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.screenshot({path:path.resolve(__dirname,'../../outputs/songsterr-december/editor-small.png')});
   await page.getByRole('textbox',{name:'Lyric 1',exact:true}).fill('Updated first line');
   // Exercise the renderer's actual create payload; the external converter is stubbed.
+  await page.getByRole('button',{name:'Prepare preview',exact:true}).click();
+  await volume.waitFor();
+  assert.equal(await volume.inputValue(),'35');
+  assert.equal(await page.locator('audio').evaluate(audio=>audio.volume),.35);
   await page.getByRole('button',{name:'Create FeedPak',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.waitFor();
@@ -92,6 +104,8 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.getByText('FeedPak created with 1 arrangements and 3 timed lyric lines.').waitFor();
   const payload=await app.evaluate(()=>globalThis.syncTestPayload);
   assert.equal(payload.offset,5);
+  assert.equal(payload.volume,undefined);
+  assert.equal(payload.muted,undefined);
   assert.equal(payload.lyrics[0].t,.05);
   assert.deepEqual(errors,[]);
 });

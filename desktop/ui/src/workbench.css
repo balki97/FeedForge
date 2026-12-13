@@ -178,6 +178,10 @@ kbd { margin-inline: 8px 2px; padding: 2px 5px; background: var(--panel-2); bord
 .sync-toolbar label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
 .sync-clock { font-size: 19px; font-variant-numeric: tabular-nums; align-self: center; margin-right: auto; white-space: nowrap; }
 .sync-clock small { font-size: 12px; color: var(--muted); }
+.preview-volume { display: flex; align-items: end; gap: 8px; }
+.preview-volume label { width: 112px; grid-template-columns: 1fr auto; }
+.preview-volume input { grid-column: 1 / -1; width: 100%; height: 32px; accent-color: var(--blue); cursor: pointer; }
+.preview-volume label span { font-variant-numeric: tabular-nums; }
 .sync-studio audio { display: none; }
 .song-position { width: 100%; accent-color: var(--blue); cursor: pointer; }
 .sync-loop small { color: var(--muted); font-size: 11px; align-self: center; }

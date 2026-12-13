@@ -62,6 +62,8 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
   const [timingMode, setTimingMode] = useState("songsterr");
   const [audioPreview, setAudioPreview] = useState(null);
   const [previewTime, setPreviewTime] = useState(0);
+  const [previewVolume, setPreviewVolume] = useState(1);
+  const [previewMuted, setPreviewMuted] = useState(false);
   const [selectedLyric, setSelectedLyric] = useState(null);
   const [timingHistory, setTimingHistory] = useState({ undo: [], redo: [] });
   const audioRef = useRef(null);
@@ -438,6 +440,7 @@ export default function SongsterrWorkspace({ active, outputDir: sharedOutputDir,
             {audioPreview && <>
               {audioPreview.source_url && <p className="file-value">Preview source: {audioPreview.source_url}</p>}
               <SyncEditor key={audioPreview.audio_url} preview={audioPreview} lyrics={lyrics} lyricsEnabled={lyricsEnabled}
+                volume={previewVolume} muted={previewMuted} onVolume={setPreviewVolume} onMute={setPreviewMuted}
                 offset={offset} currentTime={previewTime} currentMeasure={previewMeasure?.measure} audioRef={audioRef}
                 onSeek={seekPreview} onTime={setPreviewTime} selectedLyric={selectedLyric} onSelectLyric={setSelectedLyric}
                 onChange={changeTiming} onUndo={() => restoreTiming('undo')} onRedo={() => restoreTiming('redo')}

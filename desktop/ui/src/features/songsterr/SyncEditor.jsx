@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { stampLyric, shiftLyrics } from "./sync.mjs";
 
 export default function SyncEditor({ preview, lyrics, lyricsEnabled, offset, currentTime,
+  volume, muted, onVolume, onMute,
   currentMeasure, audioRef, onSeek, onTime, selectedLyric, onSelectLyric,
   onChange, onUndo, onRedo, canUndo, canRedo, onError, active }) {
   const [zoom, setZoom] = useState(20);
@@ -20,6 +21,12 @@ export default function SyncEditor({ preview, lyrics, lyricsEnabled, offset, cur
   const validLoop = loopStart !== null && loopEnd !== null && loopEnd - loopStart >= .1;
   const now = () => Number(audioRef.current?.currentTime) || 0;
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed, preview.audio_url]);
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+      audioRef.current.muted = muted;
+    }
+  }, [volume, muted, preview.audio_url]);
   useEffect(() => { if (!active) audioRef.current?.pause(); }, [active]);
   useEffect(() => {
     if (!playing) return;
@@ -63,6 +70,13 @@ export default function SyncEditor({ preview, lyrics, lyricsEnabled, offset, cur
         <button className="primary" onClick={togglePlayback}>{playing ? 'Pause' : 'Play'}</button>
         <button onClick={() => onSeek(now() + 5)} aria-label="Forward five seconds">+5s</button></div>
       <output className="sync-clock">{formatTime(currentTime)} <small>/ {formatTime(preview.duration)}</small></output>
+      <div className="preview-volume">
+        <label>Volume <span>{muted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
+          <input type="range" aria-label="Preview volume" min="0" max="100" step="1" value={Math.round(volume * 100)}
+            onChange={event => {onVolume(Number(event.target.value) / 100); onMute(false);}}/>
+        </label>
+        <button aria-label={muted ? 'Unmute preview' : 'Mute preview'} aria-pressed={muted} onClick={() => onMute(!muted)}>{muted ? 'Unmute' : 'Mute'}</button>
+      </div>
       <label>Listen at<select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))}>{[.5,.75,1].map(value => <option key={value} value={value}>{value}×</option>)}</select></label>
       <label>Waveform<select aria-label="Waveform zoom" value={zoom} onChange={event => setZoom(Number(event.target.value))}>{[5,10,20,40,0].map(value => <option key={value} value={value}>{value ? `${value} seconds` : 'Whole song'}</option>)}</select></label>
       <div className="compact-actions"><button disabled={!canUndo} onClick={onUndo}>Undo timing</button><button disabled={!canRedo} onClick={onRedo}>Redo timing</button></div>
