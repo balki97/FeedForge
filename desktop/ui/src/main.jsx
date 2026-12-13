@@ -93,6 +93,18 @@ function App() {
   const [pythonInfo, setPythonInfo] = useState(null);
   const [isCheckingPython, setIsCheckingPython] = useState(false);
   const [updateInfo, setUpdateInfo] = useState(null);
+  const [update, setUpdate] = useState({});
+  useEffect(() => api.onUpdateProgress(percent => setUpdate({downloading:true,percent})), []);
+  async function applyUpdate() {
+    const version = updateInfo.latestVersion;
+    const install = update.ready;
+    setUpdate(install ? {installing:true} : {downloading:true,percent:0});
+    try {
+      setUpdate(install ? await api.installUpdate(version) : await api.downloadUpdate(version));
+    } catch {
+      setUpdate({error:'Update interrupted. Please try again.'});
+    }
+  }
   const [appVersion, setAppVersion] = useState("");
   const [auditFolder, setAuditFolder] = useState(() => initialSettingsRef.current.auditFolder || "");
   const [auditCriteria, setAuditCriteria] = useState(() => normalizeAuditCriteria(initialSettingsRef.current.auditCriteria));
@@ -1255,12 +1267,22 @@ function App() {
           <section className="update-banner">
             <div>
               <strong>FeedForge {updateInfo.latestVersion} is available</strong>
-              <span>You are using {updateInfo.currentVersion}. Download the latest release from GitHub.</span>
+              <span role="status">{update.error || (update.downloading ? `Downloading update · ${update.percent}%`
+                : update.installing ? 'Preparing to restart…'
+                : update.ready ? 'Verified and ready. Save your work before restarting.'
+                : updateInfo.kind === 'portable' ? 'Update this portable copy in its current folder.'
+                : updateInfo.kind ? 'Download now and restart when you’re ready.'
+                : `You are using ${updateInfo.currentVersion}. Download the latest release from GitHub.`)}</span>
             </div>
-            <button onClick={() => api.openLatestRelease(updateInfo.releaseUrl)}>
+            {update.downloading ? <button onClick={() => api.cancelUpdate()}>Cancel download</button>
+              : updateInfo.kind && <button className="primary" onClick={applyUpdate}
+                disabled={update.installing || (update.ready && (isConverting || isAuditingLibrary || isStartingStemServer || Boolean(conversionRequest)))}>
+                <Download size={16}/>{update.ready || update.installing ? 'Update and restart' : 'Download update'}
+              </button>}
+            {(!updateInfo.kind || update.error) && <button onClick={() => api.openLatestRelease(updateInfo.releaseUrl)}>
               <ExternalLink size={16} />
               Open GitHub
-            </button>
+            </button>}
           </section>
         )}
 

@@ -111,5 +111,13 @@ contextBridge.exposeInMainWorld("feedbackConverter", {
   openWebsite: () => ipcRenderer.invoke("app:openWebsite"),
   openDiscord: () => ipcRenderer.invoke("app:openDiscord"),
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
+  downloadUpdate: version => ipcRenderer.invoke("updates:download",version),
+  cancelUpdate: () => ipcRenderer.invoke("updates:cancel"),
+  installUpdate: version => ipcRenderer.invoke("updates:install",version),
+  onUpdateProgress: callback => {
+    const listener = (_, percent) => callback(percent);
+    ipcRenderer.on("updates:progress", listener);
+    return () => ipcRenderer.removeListener("updates:progress", listener);
+  },
   openLatestRelease: (url) => ipcRenderer.invoke("updates:openLatest", url)
 });

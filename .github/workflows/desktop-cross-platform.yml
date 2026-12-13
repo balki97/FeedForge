@@ -21,7 +21,9 @@ jobs:
             sha256: 4fa8f0f567a3636e45931b8462a04898fbceca17290a1458b80063b9558b323b
             executable: vgmstream-cli.exe
             artifact: FeedForge-Windows-x64
-            files: release/*.exe
+            files: |
+              release/*.exe
+              release/feedforge-win32-x64.json
           - os: macos-15
             platform: mac
             vgmstream: vgmstream-mac.zip
@@ -109,7 +111,7 @@ jobs:
           node --check desktop/electron/main.cjs
           node --check desktop/electron/preload.cjs
           python -m pytest tests -q
-          node --test tests/test_gp5_ipc.cjs tests/test_songsterr_skip.cjs tests/test_songsterr_page.cjs tests/test_songsterr_sync.mjs
+          node --test tests/test_gp5_ipc.cjs tests/test_songsterr_skip.cjs tests/test_songsterr_page.cjs tests/test_songsterr_sync.mjs tests/test_updates.cjs
           python -m compileall -q converter/src tools/start-demucs-server.py
           npm --prefix desktop run build
 
@@ -171,6 +173,16 @@ jobs:
           else
             node --test desktop/tools/smoke-workbench.cjs desktop/tools/smoke-sync.cjs
           fi
+
+      - name: Sign Windows update metadata
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          FEEDFORGE_UPDATE_KEY: ${{ secrets.FEEDFORGE_UPDATE_KEY }}
+        run: |
+          $version = node -p "require('./desktop/package.json').version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Release tag and version differ.' }
+          node tools/sign-windows-update.cjs release $version
 
       - uses: actions/upload-artifact@v7
         with:

@@ -148,6 +148,7 @@ function registerSongsterr({ app, ipcMain, dialog, window, runConverter, termina
     const result = await dialog.showOpenDialog(window(), { properties: ["openFile"], filters: [{ name: "Synchronized lyrics", extensions: ["lrc"] }] });
     return result.canceled || !result.filePaths[0] ? null : invoke(event, "lrc", result.filePaths[0]);
   });
+  return () => Boolean(active);
 }
 
 module.exports = { registerSongsterr, validateUrl, outputPayload };

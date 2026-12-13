@@ -8,7 +8,7 @@ const path = require("path");
 const { registerSongsterr } = require("./services/songsterr.cjs");
 const { readSongsterrPage } = require("./services/songsterr-page.cjs");
 
-registerSongsterr({ app, ipcMain, dialog, window: () => mainWindow, runConverter,
+const songsterrBusy = registerSongsterr({ app, ipcMain, dialog, window: () => mainWindow, runConverter,
   terminateChildProcessTree, logDebug, removeTemporaryDirectory,
   readPage: (url, signal) => readSongsterrPage(url, { BrowserWindow, signal }) });
 
@@ -840,8 +840,10 @@ ipcMain.handle("app:openDiscord", async () => {
   return { ok: true };
 });
 
-ipcMain.handle("updates:check", async () => {
-  return checkForUpdates();
+let converterJobs = 0;
+const installingUpdate = require('./services/update-session.cjs').registerUpdates({
+  app, ipcMain, dialog, window: () => mainWindow, checkForUpdates,
+  busy: () => converterJobs > 0 || songsterrBusy() || activePlanningJob || stemServerStarting
 });
 
 ipcMain.handle("updates:openLatest", async (_event, url) => {
@@ -1711,7 +1713,14 @@ function removeTemporaryDirectory(directory) {
   }
 }
 
-function runConverter(args, options = {}) {
+async function runConverter(args, options = {}) {
+  if (installingUpdate()) throw Error('An update is being installed.');
+  converterJobs++;
+  try { return await runConverterProcess(args, options); }
+  finally { converterJobs--; }
+}
+
+function runConverterProcess(args, options) {
   const { command, prefix, cwd } = converterCommand();
   const diagnostics = {
     command,
