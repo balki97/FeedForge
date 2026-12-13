@@ -17,6 +17,17 @@ export default function SyncEditor({ preview, lyrics, lyricsEnabled, offset, cur
   const [message, setMessage] = useState('');
   const index = Math.min(selectedLyric ?? 0, Math.max(0, lyrics.length - 1));
   const line = lyrics[index];
+  // Retiming can move a line past its neighbours without changing the editor order.
+  const chartTime = currentTime - Number(offset || 0);
+  let liveIndex = -1;
+  if (lyricsEnabled) {
+    lyrics.forEach((item, i) => {
+      if (item.text.trim() && Number(item.t) <= chartTime &&
+          (liveIndex < 0 || Number(item.t) >= Number(lyrics[liveIndex].t))) liveIndex = i;
+    });
+  }
+  const latest = lyrics[liveIndex];
+  const liveLine = latest && chartTime < Number(latest.t) + Number(latest.d || 3) ? latest : null;
   const measure = preview.measures?.[measureIndex];
   const validLoop = loopStart !== null && loopEnd !== null && loopEnd - loopStart >= .1;
   const now = () => Number(audioRef.current?.currentTime) || 0;
@@ -85,6 +96,12 @@ export default function SyncEditor({ preview, lyrics, lyricsEnabled, offset, cur
       currentTime={currentTime} currentMeasure={currentMeasure} onSeek={onSeek}
       onSelectLyric={(next, time) => { onSelectLyric(next); onSeek(time); }}/>
     <input className="song-position" type="range" aria-label="Position in whole song" min="0" max={preview.duration || 1} step=".01" value={currentTime} onChange={event => onSeek(Number(event.target.value))}/>
+    <div className="sync-readout" role="group" aria-label="Now playing">
+      <span>{currentMeasure == null ? 'Before first measure' : `Measure ${currentMeasure}`}</span>
+      {liveLine ? <button onClick={() => onSelectLyric(liveIndex)} title="Select this lyric for editing">
+        <strong>{liveLine.text}</strong><small>Select line {liveIndex + 1}</small>
+      </button> : <span className="sync-gap">{lyricsEnabled ? 'No LRC line at this point' : 'Lyrics off'}</span>}
+    </div>
     <div className="sync-loop">
       <button onClick={() => {setLoopStart(now()); setLoop(false);}}>Set loop start{loopStart !== null ? ` · ${formatTime(loopStart)}` : ''}</button>
       <button onClick={() => {setLoopEnd(now()); setLoop(false);}}>Set loop end{loopEnd !== null ? ` · ${formatTime(loopEnd)}` : ''}</button>

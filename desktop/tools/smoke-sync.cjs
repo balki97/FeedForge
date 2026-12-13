@@ -51,10 +51,26 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   assert.equal(await page.locator('audio').evaluate(audio=>audio.muted),false);
   assert.equal(await page.locator('audio').evaluate(audio=>audio.volume),.35);
   const position=page.getByRole('slider',{name:'Position in whole song'});
+  const live=page.getByRole('group',{name:'Now playing'});
+  await position.fill('5.8');
+  await page.getByRole('button',{name:'Play',exact:true}).click();
+  await live.getByText('Second line',{exact:true}).waitFor({timeout:5000});
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await position.fill('6.1');
+  assert.match(await live.innerText(), /Measure 4/);
+  assert.equal(await live.locator('strong').innerText(),'Second line');
+  assert.equal(await page.getByLabel('Selected lyric line').inputValue(),'0');
+  await live.getByRole('button').click();
+  assert.equal(await page.getByLabel('Selected lyric line').inputValue(),'1');
+  assert.equal(await position.inputValue(),'6.1');
+  await page.getByLabel('Selected lyric line').selectOption('0');
   await position.fill('5');
+  assert.match(await live.innerText(), /No LRC line/);
   await page.getByRole('button',{name:'Align to playhead',exact:true}).click();
   assert.equal(await page.getByLabel('Chart offset (seconds)').inputValue(),'5');
+  assert.match(await live.innerText(), /Measure 1/);
   await page.getByRole('button',{name:'Set line to now',exact:true}).click();
+  assert.equal(await live.locator('strong').innerText(),'First line');
   assert.equal(await page.getByLabel('Time for lyric 1',{exact:true}).inputValue(),'5');
   assert.equal(await page.getByLabel('Selected lyric line').inputValue(),'1');
   await page.getByRole('button',{name:'Undo timing',exact:true}).click();
@@ -62,6 +78,7 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.getByRole('button',{name:'Redo timing',exact:true}).click();
   assert.equal(await page.getByLabel('Time for lyric 1',{exact:true}).inputValue(),'5');
   await page.getByRole('button',{name:'All lyrics later',exact:true}).click();
+  assert.match(await live.innerText(), /No LRC line/);
   assert.equal(await page.getByLabel('Time for lyric 1',{exact:true}).inputValue(),'5.05');
   assert.equal(await page.getByLabel('Chart offset (seconds)').inputValue(),'5');
   await page.getByLabel('Playback speed').selectOption('0.5');
@@ -73,6 +90,7 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.waitForTimeout(1000); // Let playback cross the loop end at 0.5x.
   const played=await page.locator('audio').evaluate(audio=>audio.currentTime);
+  assert.match(await live.innerText(), /Before first measure/);
   assert(played>=4 && played<4.35,`loop position ${played}`);
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Stop looping',exact:true}).click();
@@ -84,6 +102,7 @@ test('timing editor previews, aligns, stamps, undoes, loops and exports its edit
   await page.getByRole('button',{name:'Undo timing',exact:true}).click();
   await page.getByRole('textbox',{name:'Selected lyric text',exact:true}).fill('Updated first line');
   assert.equal(await page.getByRole('textbox',{name:'Lyric 1',exact:true}).inputValue(),'Updated first line');
+  await position.fill('5.5');
   await page.locator('.sync-studio').scrollIntoViewIfNeeded();
   await page.screenshot({path:path.resolve(__dirname,'../../outputs/songsterr-december/editor-preview.png')});
   await page.getByRole('textbox',{name:'Lyric 1',exact:true}).fill('Long lyric '.repeat(50));

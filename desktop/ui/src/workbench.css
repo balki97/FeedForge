@@ -142,8 +142,12 @@ kbd { margin-inline: 8px 2px; padding: 2px 5px; background: var(--panel-2); bord
 .sync-controls label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
 .sync-readout { display: grid; grid-template-columns: auto 1fr auto; width: 100%; align-items: center; text-align: left; gap: 16px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
 .sync-readout span { color: var(--muted); }
-.sync-readout strong { text-align: center; }
-.sync-readout small { color: var(--blue); }
+.sync-readout > span:first-child { min-width: 132px; font-variant-numeric: tabular-nums; }
+.sync-readout button, .sync-readout .sync-gap { grid-column: 2 / -1; min-width: 0; min-height: 36px; display: grid; grid-template-columns: minmax(0, 1fr) 132px; align-items: center; text-align: center; }
+.sync-readout button { background: transparent; border-color: transparent; padding: 0; }
+.sync-readout strong { color: var(--yellow); overflow-wrap: anywhere; white-space: normal; }
+.sync-readout small { color: var(--blue); text-align: right; }
+.sync-readout button:hover small { text-decoration: underline; }
 .transport-controls { display: flex; justify-content: center; gap: 8px; margin: 0 0 10px; }
 .sync-timeline { position: relative; height: 204px; margin: 0 0 8px; overflow: hidden; cursor: crosshair; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); }
 .sync-timeline:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
