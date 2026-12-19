@@ -27,7 +27,7 @@ if (!process.versions.electron) {
     assert.equal(target.kind,'appimage');
     const request = async url=>new Response(require('node:stream').Readable.toWeb(
       fs.createReadStream(path.join(release,path.basename(url)))));
-    const asset = await fetchUpdate('2.1.3',version,'appimage',key,request);
+    const asset = await fetchUpdate('2.1.4',version,'appimage',key,request);
     const getFile = ()=>downloadUpdate(asset,process.cwd(),new AbortController().signal,()=>{},request);
     const hash = await fileHash(original);
     const file = await getFile();
