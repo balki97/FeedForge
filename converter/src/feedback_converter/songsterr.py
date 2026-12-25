@@ -884,7 +884,7 @@ def _note_techniques(raw, previous_fret, beat, sustain, offset=0.0):
     if raw.get("hp"):
         out["ho" if previous_fret is None or int(raw["fret"]) >= previous_fret else "po"] = True
     mappings = {
-        "palmMute": "pm", "letRing": "ln", "vibrato": "vb",
+        "palmMute": "pm", "vibrato": "vb",
         "leftHandVibrato": "vb",
         "harmonic": "hm", "tapped": "tp", "accentuated": "ac",
         "dead": "mt", "slapped": "slp", "popped": "plk",
@@ -916,10 +916,15 @@ def _note_techniques(raw, previous_fret, beat, sustain, offset=0.0):
             intent = _bend_intent(out["bnv"])
             if intent:
                 out["bt"] = intent
+    # Keep an explicit false until slide resolution so it overrides legato.
+    for source in (raw, beat):
+        if "ln" in source or "linkNext" in source:
+            out["ln"] = bool(source.get("ln", source.get("linkNext")))
+            break
     slide = raw.get("slideTo")
-    if isinstance(slide, (int, float)):
+    if type(slide) in (int, float) and slide >= 0:
         out["sl"] = int(slide)
-    elif raw.get("slide"):
+    if raw.get("slide"):
         out["_slide"] = raw["slide"]
     return out
 
@@ -944,18 +949,31 @@ def _resolve_slides(notes, chords):
     timed = [(note["t"], note) for note in notes]
     timed.extend((chord["t"], note) for chord in chords for note in chord["notes"])
     timed.sort(key=lambda item: item[0])
-    for index, (_time, note) in enumerate(timed):
+    for index, (time, note) in enumerate(timed):
         slide = note.pop("_slide", None)
-        if slide == "downwards":
-            note["slu"] = 0
-        elif slide == "upwards":
-            note["slu"] = max(24, note["f"])
-        elif slide in {"shift", "legato", True}:
-            target = next((candidate for later, candidate in timed[index + 1:]
-                           if later > _time and candidate["s"] == note["s"]
-                           and not candidate.get("mt")), None)
-            if target is not None and target["f"] != note["f"]:
-                note["sl"] = target["f"]
+        end = note.pop("_link_end", None)
+        link = note.pop("ln", None)
+        if link:
+            note["ln"] = True
+        if "sl" not in note and slide in {"downwards", "upwards"}:
+            note["slu"] = 0 if slide == "downwards" else max(24, note["f"])
+            continue
+        pitched = slide in {"shift", "legato", True}
+        if not (pitched or link):
+            continue
+        for i in range(index + 1, len(timed)):
+            later, target = timed[i]
+            if later <= time or target["s"] != note["s"] or target.get("mt"):
+                continue
+            if pitched and target["f"] != note["f"]:
+                note.setdefault("sl", target["f"])
+            # Only infer a link to the actual landing, never across a rest.
+            landing = later == end and note.get("sl", target["f"]) == target["f"]
+            legato = link is None and slide == "legato" and "sl" in note
+            if landing and (link or legato):
+                note["ln"] = True
+                note["sus"] = round(later - time, 4)
+            break
 
 
 def part_to_drum_tab(part, timeline):
@@ -1078,6 +1096,8 @@ def part_to_arrangement(part, timeline):
                     previous = last_by_string.get(string)
                     if "fret" in raw:
                         fret = int(raw["fret"])
+                    elif raw.get("tie") and previous:
+                        fret = previous["fret"]
                     elif raw.get("dead"):
                         fret = previous["fret"] if previous else 0
                     else:
@@ -1088,10 +1108,11 @@ def part_to_arrangement(part, timeline):
                         _merge_techniques(previous["note"], _note_techniques(
                             raw, previous["fret"], beat, event_end - event_time,
                             event_time - previous["time"]))
+                        previous["note"]["_link_end"] = round(event_end, 4)
                         previous["end"] = event_end
                         continue
                     sustain = event_end - event_time
-                    if not beat.get("letRing"):
+                    if not (beat.get("letRing") or raw.get("letRing")):
                         sustain *= 0.95
                     if raw.get("staccato"):
                         sustain *= 0.5
@@ -1100,6 +1121,8 @@ def part_to_arrangement(part, timeline):
                     note = {"s": string, "f": fret, "sus": round(max(0.03, sustain), 4)}
                     note.update(_note_techniques(
                         raw, previous["fret"] if previous else None, beat, note["sus"]))
+                    if note.get("_slide") == "legato" or note.get("ln"):
+                        note["_link_end"] = round(event_end, 4)
                     fresh.append(note)
                     last_by_string[string] = {"fret": fret, "note": note,
                                               "time": event_time, "end": event_end}

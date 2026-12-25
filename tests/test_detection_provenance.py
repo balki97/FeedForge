@@ -59,6 +59,22 @@ def original_song():
               phraseIterations=[], vocals=[], tones=[])
 
 
+@pytest.mark.parametrize("parent,child,expected", [
+    (0, 0, [False, False, False]),
+    (0x08000000, 0, [True, True, True]),
+    (0, 0x08000000, [False, True, False]),
+    (0x10000000, 0, [False, False, False]),
+])
+def test_rocksmith_slide_links_follow_sng_masks(original_song, parent, child, expected):
+    single = note(mask=parent, slideTo=6)
+    chord = note(time=2, chordId=0, chordNoteId=0, mask=parent)
+    original_song.chordNotes[0].mask[0] = child
+    original_song.chordNotes[0].slideTo[0] = 6
+    notes, chords = _notes_and_chords(original_song, NS(notes=[single, chord]), [{}])
+    assert notes[0]["sl"] == chords[0]["notes"][0]["sl"] == 6
+    assert [n.get("ln", False) for n in notes + chords[0]["notes"]] == expected
+
+
 @pytest.fixture
 def original_sng(original_song):
     data = {key: [] for key in (
