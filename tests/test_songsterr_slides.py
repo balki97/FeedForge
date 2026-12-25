@@ -22,6 +22,10 @@ def export_chart(tmp_path, *beats):
 
 @pytest.mark.parametrize("flags,linked", [
     ({"slide": "legato"}, True),
+    ({"slide": "abovelegato"}, True),
+    ({"slide": "belowlegato"}, True),
+    ({"slide": "aboveshift"}, False),
+    ({"slide": "belowshift"}, False),
     ({"slide": "shift"}, False),
     ({"slide": True}, False),
     ({"slide": "legato", "ln": False}, False),
@@ -59,6 +63,15 @@ def test_let_ring_and_unpitched_slides_do_not_link(tmp_path):
                          {"notes": [{"string": 0, "fret": 4, "letRing": True, "slide": "downwards"}]})
     assert all("ln" not in n and n["sus"] == 0.5 for n in chart["notes"])
     assert chart["notes"][1]["slu"] == 0
+
+
+@pytest.mark.parametrize("prefix", ["above", "below"])
+@pytest.mark.parametrize("direction,target", [("downwards", 0), ("upwards", 24)])
+def test_combined_unpitched_slide(tmp_path, prefix, direction, target):
+    chart = export_chart(tmp_path, {"notes": [
+        {"string": 0, "fret": 2, "slide": prefix + direction}]})
+    source, = chart["notes"]
+    assert source["slu"] == target and "ln" not in source
 
 
 def test_tied_slide_into_chord(tmp_path):

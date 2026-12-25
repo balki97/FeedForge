@@ -924,8 +924,12 @@ def _note_techniques(raw, previous_fret, beat, sustain, offset=0.0):
     slide = raw.get("slideTo")
     if type(slide) in (int, float) and slide >= 0:
         out["sl"] = int(slide)
-    if raw.get("slide"):
-        out["_slide"] = raw["slide"]
+    direction = raw.get("slide")
+    if isinstance(direction, str):
+        # Songsterr combines the incoming direction with the outgoing slide.
+        direction = direction.removeprefix("above").removeprefix("below")
+    if direction:
+        out["_slide"] = direction
     return out
 
 
