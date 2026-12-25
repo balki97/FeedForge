@@ -4,7 +4,22 @@ from copy import deepcopy
 from math import ceil
 
 
-def ensure_difficulty(arrangement, *, beats=(), sections=(), duration=0):
+def _slide_links(events):
+    """Index both ends so a reduced level cannot turn a landing into a new attack."""
+    links = {}
+    targets = {}
+    for time, kind, event in reversed(events):
+        for note in event["notes"] if kind == "chords" else [event]:
+            if note.get("ln") and "sl" in note:
+                target = targets.get((note["s"], note["sl"]))
+                if target is not None and abs(target - time - note.get("sus", 0)) < 0.0002:
+                    links.setdefault(time, set()).add(target)
+                    links.setdefault(target, set()).add(time)
+            targets[note["s"], note["f"]] = time
+    return links
+
+
+def ensure_difficulty(arrangement, *, beats=(), sections=(), duration=0, keep_slides=False):
     """Mutate only phrase data; the original full chart remains authoritative."""
     if arrangement.get("type") in {"drums", "drum", "vocals"}:
         return False
@@ -17,6 +32,7 @@ def ensure_difficulty(arrangement, *, beats=(), sections=(), duration=0):
     )
     if not events:
         return False
+    links = _slide_links(events) if keep_slides else {}
     beats = sorted(beats or arrangement.get("beats", ()), key=lambda b: b["time"])
     sections = sections or arrangement.get("sections", ())
     start = min(0.0, events[0][0])
@@ -63,9 +79,27 @@ def ensure_difficulty(arrangement, *, beats=(), sections=(), duration=0):
         ranked = [bucket[depth] for depth in range(max(map(len, buckets.values()), default=0))
                   for _, bucket in sorted(buckets.items()) if depth < len(bucket)]
         depth = min(4, len(groups)) or 1
+        # Adjacent phrases can use different levels. Always keep both sides
+        # of a boundary-crossing link, even when the other phrase is easier.
+        indices = {t: i for i, group in enumerate(groups) for t, _, _ in group if t in links}
+        required = set()
+        partners = {}
+        for time, index in indices.items():
+            for other in links[time]:
+                if other in indices:
+                    partners.setdefault(index, set()).add(indices[other])
+                else:
+                    required.add(index)
         levels = []
         for difficulty in range(depth):
             chosen = set(ranked[:ceil(len(groups) * (difficulty + 1) / depth)])
+            chosen.update(required)
+            pending = list(chosen) if partners else []
+            while pending:
+                for other in partners.get(pending.pop(), ()):
+                    if other not in chosen:
+                        chosen.add(other)
+                        pending.append(other)
             selected = [event for i, group in enumerate(groups) if i in chosen for event in group]
             level = {"difficulty": difficulty, "notes": [], "chords": [],
                      "anchors": [], "handshapes": []}

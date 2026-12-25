@@ -1262,6 +1262,7 @@ def write_feedpak(arrangements, timeline, audio_path, output_path, *, title, art
                 shape["end_time"] = round(shape["end_time"] + offset, 4)
             ensure_difficulty(
                 wire,
+                keep_slides=True,
                 beats=[{**b, "time": float(b["time"]) + offset} for b in timeline["beats"]],
                 sections=[{**s, "time": float(s["time"]) + offset} for s in timeline["sections"]],
                 duration=float(timeline["duration"]) + offset,

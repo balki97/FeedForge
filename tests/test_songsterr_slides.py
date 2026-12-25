@@ -101,3 +101,20 @@ def test_chord_to_single_chain_honors_note_override_and_explicit_target(tmp_path
     assert middle["ln"] and middle["sl"] == 6 and middle["sus"] == 0.5
     assert mismatch["sl"] == 7
     assert all("ln" not in n for n in (other, mismatch, end))
+    for level in chart["phrases"][0]["levels"]:
+        times = {event["t"] for event in level["notes"] + level["chords"]}
+        chain = {chart["chords"][0]["t"], middle["t"], mismatch["t"]}
+        assert times.isdisjoint(chain) or chain <= times
+
+
+def test_linked_chord_across_difficulty_boundary():
+    from feedback_converter.difficulty import ensure_difficulty
+
+    chart = {"notes": [{"t": t, "s": 0, "f": 4} for t in (0, 1, 2, 4, 5, 6, 7)],
+             "chords": [{"t": 3, "notes": [
+                 {"s": 0, "f": 2, "sl": 4, "sus": 1, "ln": True}]}]}
+    ensure_difficulty(chart, sections=[{"time": 4}], duration=8, keep_slides=True)
+    first, second = chart["phrases"]
+    assert all(level["chords"] == chart["chords"] for level in first["levels"])
+    assert all(level["notes"][0]["t"] == 4 for level in second["levels"])
+    assert len(first["levels"][0]["notes"]) < 3
